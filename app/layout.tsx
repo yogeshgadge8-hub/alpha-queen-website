@@ -9,9 +9,20 @@ export const revalidate = 0;
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://alphaqueenofficial.com"),
+  applicationName: "Alpha Queen Cosmetics",
   title: "Alpha Queen Cosmetics — Everyday Beauty, Made for Your Glow",
   description: "Shop Alpha Queen body wash, face wash, body scrub and everyday cosmetic essentials.",
-  icons: { icon: "/favicon.svg", shortcut: "/favicon.svg" },
+  alternates: { canonical: "/" },
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "48x48" },
+      { url: "/favicon-48.png", type: "image/png", sizes: "48x48" },
+      { url: "/favicon-192.png", type: "image/png", sizes: "192x192" },
+    ],
+    shortcut: "/favicon.ico",
+    apple: [{ url: "/apple-touch-icon.png", type: "image/png", sizes: "180x180" }],
+  },
   openGraph: {
     title: "Alpha Queen Cosmetics",
     description: "Everyday beauty, made for your glow.",
@@ -27,5 +38,30 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en"><body>{children}</body></html>;
+  const structuredData = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": "https://alphaqueenofficial.com/#organization",
+        name: "Alpha Queen Cosmetics",
+        url: "https://alphaqueenofficial.com/",
+        logo: {
+          "@type": "ImageObject",
+          url: "https://alphaqueenofficial.com/favicon-512.png",
+          width: 512,
+          height: 512,
+        },
+      },
+      {
+        "@type": "WebSite",
+        "@id": "https://alphaqueenofficial.com/#website",
+        url: "https://alphaqueenofficial.com/",
+        name: "Alpha Queen Cosmetics",
+        publisher: { "@id": "https://alphaqueenofficial.com/#organization" },
+      },
+    ],
+  };
+
+  return <html lang="en"><body><script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }} />{children}</body></html>;
 }
