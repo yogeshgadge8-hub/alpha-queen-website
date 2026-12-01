@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import Script from "next/script";
-import { products, type Product } from "@/lib/catalog";
+import { isStorefrontCategory, products, type Product } from "@/lib/catalog";
 
 type Address = { customerName: string; addressLine1: string; addressLine2: string; landmark: string; pincode: string; city: string; state: string };
 const blankAddress: Address = { customerName: "", addressLine1: "", addressLine2: "", landmark: "", pincode: "", city: "", state: "Maharashtra" };
@@ -29,7 +29,7 @@ export default function CheckoutPage() {
   const [gatewayLoaded, setGatewayLoaded] = useState(false);
   const [policyAccepted, setPolicyAccepted] = useState(false);
   const [stock, setStock] = useState<Record<number, number>>({});
-  const [storeProducts, setStoreProducts] = useState<Product[]>(products);
+  const [storeProducts, setStoreProducts] = useState<Product[]>(() => products.filter((product) => isStorefrontCategory(product.category)));
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);

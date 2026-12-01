@@ -1,6 +1,6 @@
 import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import { database, ensureSchema } from "@/db/mysql";
-import type { Product } from "@/lib/catalog";
+import { isStorefrontCategory, type Product } from "@/lib/catalog";
 
 type ProductRow = RowDataPacket & { id: number; name: string; category: string; subtitle: string; price: number; old_price: number | null; shade: string; accent: string; form: Product["form"]; badge: string; size: string; concern: string; active: number };
 type InventoryRow = RowDataPacket & { product_id: number; stock: number; low_stock_threshold: number; updated_at: Date };
@@ -37,7 +37,7 @@ const validUpload = (upload: MediaUpload) => { const mime = clean(upload.mime, 1
 export async function listProducts(includeInactive = false) {
   await ensureSchema();
   const [rows] = await database().query<ProductRow[]>(`SELECT id, name, category, subtitle, price, old_price, shade, accent, form, badge, size, concern, active FROM store_products ${includeInactive ? "" : "WHERE active = 1"} ORDER BY id`);
-  return rows.map(mapProduct);
+  return rows.map(mapProduct).filter((product) => includeInactive || isStorefrontCategory(product.category));
 }
 
 export async function publicCatalogState(includeInactive = false) {

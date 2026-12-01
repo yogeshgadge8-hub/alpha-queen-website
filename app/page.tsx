@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { categories, products, type Product } from "@/lib/catalog";
+import { categories, isStorefrontCategory, products, type Product } from "@/lib/catalog";
+
+const visibleCategories = categories.filter((item) => isStorefrontCategory(item.name));
 
 type PublicReview = { id: number; customerName: string; rating: number; title: string; text: string; mediaUrl: string; mediaType: "image" | "video"; createdAt: string };
 type CatalogState = { productId: number; stock: number; lowStockThreshold: number; rating: number; reviewCount: number; reviews: PublicReview[]; media: { id: number; type: "image" | "video"; url: string; alt: string }[] };
@@ -34,7 +36,7 @@ export default function Home() {
   const [catalogState, setCatalogState] = useState<CatalogState[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState("");
-  const [storeProducts, setStoreProducts] = useState<Product[]>(products);
+  const [storeProducts, setStoreProducts] = useState<Product[]>(() => products.filter((product) => isStorefrontCategory(product.category)));
   const [reviewFile, setReviewFile] = useState<File | null>(null);
   const [review, setReview] = useState({ orderId: "", mobile: "", customerName: "", rating: "5", title: "", text: "", mediaUrl: "" });
 
@@ -61,7 +63,7 @@ export default function Home() {
     const matchesQuery = `${product.name} ${product.category} ${product.subtitle} ${product.concern}`.toLowerCase().includes(query.toLowerCase());
     return matchesQuery && (category === "All" || product.category === category);
   }), [storeProducts, query, category]);
-  const storeCategories = useMemo(() => ["All", ...Array.from(new Set([...categories.map((item) => item.name), ...storeProducts.map((product) => product.category).filter(Boolean)]))], [storeProducts]);
+  const storeCategories = useMemo(() => ["All", ...Array.from(new Set([...visibleCategories.map((item) => item.name), ...storeProducts.map((product) => product.category).filter(Boolean)]))], [storeProducts]);
   const featuredReviews = useMemo(() => catalogState.flatMap((state) => state.reviews.map((item) => ({ ...item, product: storeProducts.find((product) => product.id === state.productId)?.name ?? "Alpha Queen product" }))).slice(0, 3), [catalogState, storeProducts]);
 
   const addToCart = (product: Product) => {
@@ -120,7 +122,7 @@ export default function Home() {
         <nav className={menuOpen ? "nav nav--open" : "nav"}>
           <button onClick={() => scrollToShop("All")}>All products ›</button>
           <a href="#launch" onClick={() => setMenuOpen(false)}>Offers ›</a>
-          <button onClick={() => scrollToShop("Body Wash")}>Bath & body</button>
+          <button onClick={() => scrollToShop("Herbal Soap")}>Bath & body</button>
           <button onClick={() => scrollToShop("Face Wash")}>Skin care</button>
           <button onClick={() => scrollToShop("Herbal Soap")}>Herbal care</button>
           <button onClick={() => scrollToShop("Combo Offers")}>Combo offers</button>
@@ -155,7 +157,7 @@ export default function Home() {
       <section className="category-section">
         <div className="section-heading"><div><span className="kicker">SHOP BY CATEGORY</span><h2>Categories</h2></div><button onClick={() => scrollToShop()}>View all products →</button></div>
         <div className="category-grid">
-          {categories.map((item) => <button key={item.name} className="category-card" style={{ "--card": item.color } as React.CSSProperties} onClick={() => scrollToShop(item.name)}><span className="category-icon">{item.icon}</span><div><b>{item.name}</b><small>{item.note}</small></div><i>›</i></button>)}
+          {visibleCategories.map((item) => <button key={item.name} className="category-card" style={{ "--card": item.color } as React.CSSProperties} onClick={() => scrollToShop(item.name)}><span className="category-icon">{item.icon}</span><div><b>{item.name}</b><small>{item.note}</small></div><i>›</i></button>)}
         </div>
       </section>
 
@@ -188,7 +190,7 @@ export default function Home() {
 
       <section className="newsletter"><span>ALPHA QUEEN LAUNCH LIST</span><h2>Be first to know.</h2><p>New products, launch dates and prepaid offers in your inbox.</p><form onSubmit={(e) => { e.preventDefault(); setToast("You are on the Alpha Queen launch list"); }}><input type="email" required aria-label="Email address" placeholder="Your email address" /><button>Notify me →</button></form></section>
 
-      <footer><div><button className="logo logo--footer" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} aria-label="Alpha Queen home"><img src="/images/alpha-queen-logo-header.png" alt="Alpha Queen" /></button><p>Your focused online destination for everyday cosmetics.</p><b className="footer-connect-title">CONNECT WITH ALPHA QUEEN</b><div className="socials"><button type="button" onClick={() => window.open("https://www.instagram.com/alphaqueencosmetics/", "_blank", "noopener,noreferrer")}>Instagram</button><button type="button" onClick={() => window.open("https://www.facebook.com/alphaqueencosmetics/", "_blank", "noopener,noreferrer")}>Facebook</button><button type="button" onClick={() => showSocialLinkPending("YouTube")}>YouTube</button><button type="button" onClick={() => showSocialLinkPending("WhatsApp")}>WhatsApp Join</button></div></div><div><b>SHOP</b><a href="#shop">Body wash</a><a href="#shop">Body scrub</a><a href="#shop">Face care</a><a href="#shop">Gift sets</a></div><div><b>HELP</b><a href="mailto:care@alphaqueenofficial.com">Contact us</a><a href="/policies#shipping">Shipping policy</a><a href="/policies#returns">Return policy</a><a href="/policies#cancellation">Cancellation policy</a></div><div><b>ABOUT</b><a href="#story">Our story</a><a href="#story">Ingredients</a><a href="#story">Why Alpha Queen</a></div><div className="footer-contact"><b>NEED HELP?</b><p>Mon–Sat, 10am–6pm IST</p><a href="mailto:care@alphaqueenofficial.com">care@alphaqueenofficial.com</a></div></footer>
+      <footer><div><button className="logo logo--footer" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} aria-label="Alpha Queen home"><img src="/images/alpha-queen-logo-header.png" alt="Alpha Queen" /></button><p>Your focused online destination for everyday cosmetics.</p><b className="footer-connect-title">CONNECT WITH ALPHA QUEEN</b><div className="socials"><button type="button" onClick={() => window.open("https://www.instagram.com/alphaqueencosmetics/", "_blank", "noopener,noreferrer")}>Instagram</button><button type="button" onClick={() => window.open("https://www.facebook.com/alphaqueencosmetics/", "_blank", "noopener,noreferrer")}>Facebook</button><button type="button" onClick={() => showSocialLinkPending("YouTube")}>YouTube</button><button type="button" onClick={() => showSocialLinkPending("WhatsApp")}>WhatsApp Join</button></div></div><div><b>SHOP</b><a href="#shop">Face care</a><a href="#shop">Gift sets</a></div><div><b>HELP</b><a href="mailto:care@alphaqueenofficial.com">Contact us</a><a href="/policies#shipping">Shipping policy</a><a href="/policies#returns">Return policy</a><a href="/policies#cancellation">Cancellation policy</a></div><div><b>ABOUT</b><a href="#story">Our story</a><a href="#story">Ingredients</a><a href="#story">Why Alpha Queen</a></div><div className="footer-contact"><b>NEED HELP?</b><p>Mon–Sat, 10am–6pm IST</p><a href="mailto:care@alphaqueenofficial.com">care@alphaqueenofficial.com</a></div></footer>
       <div className="legal"><span>© 2026 Alpha Queen. Preview storefront.</span><span><a href="/policies">Terms · Shipping · Returns</a></span><span>alphaqueenofficial.com</span></div>
 
       {toast && <div className="toast">✓ {toast}</div>}

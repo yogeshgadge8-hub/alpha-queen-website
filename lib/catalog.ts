@@ -16,6 +16,11 @@ export type Product = {
   active?: boolean;
 };
 
+// Temporarily hide pre-launch categories from customers, without changing inventory.
+const hiddenStorefrontCategories = new Set(["body scrub", "body wash", "herbal skin care"]);
+export const isStorefrontCategory = (category: string) =>
+  !hiddenStorefrontCategories.has(category.trim().toLowerCase());
+
 export const products: Product[] = [
   { id: 1, name: "Royal Oat Body Wash", category: "Body Wash", subtitle: "Oat milk + ceramides", price: 399, oldPrice: 499, rating: 4.8, reviews: 214, shade: "#eaded2", accent: "#6f4436", form: "pump", badge: "Launch preview", size: "250 ml", concern: "Dry & normal skin" },
   { id: 2, name: "Vitamin Glow Face Wash", category: "Face Wash", subtitle: "Vitamin C + green tea", price: 299, oldPrice: 349, rating: 4.7, reviews: 182, shade: "#e2eac8", accent: "#53632e", form: "tube", badge: "Launch preview", size: "100 ml", concern: "Dull skin" },
