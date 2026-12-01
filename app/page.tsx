@@ -137,7 +137,7 @@ export default function Home() {
 
       <section className="store-benefit-banner" id="launch"><div><span>✦</span><p><b>Alpha Queen Launch Privileges</b><small>Discover bath, body, skin care and herbal essentials in one place.</small></p></div><button onClick={() => scrollToShop()}>Explore now</button></section>
 
-      <section className="hero">
+      <section className="hero hero--text-only">
         <div className="hero-copy">
           <div className="eyebrow"><span /> ALPHA QUEEN COSMETICS</div>
           <h1>Everyday beauty,<br /><em>made for your glow.</em></h1>
@@ -147,10 +147,6 @@ export default function Home() {
             <a href="#launch">View launch offers</a>
           </div>
           <div className="trust-row"><span>✓ Secure prepaid checkout</span><span>◎ Pan-India delivery plan</span><span>♻ Carefully packed</span></div>
-        </div>
-        <div className="hero-art hero-art--real" aria-label="Alpha Queen body scrub collection">
-          <img className="hero-real-product" src="/images/alpha-queen-scrub-hero.png" alt="Alpha Queen citrus, coffee, rose and charcoal body scrubs" />
-          <div className="hero-note"><b>01</b><span>Beauty rituals<br />made simple</span></div>
         </div>
       </section>
 
