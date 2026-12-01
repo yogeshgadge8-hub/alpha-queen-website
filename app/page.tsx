@@ -11,9 +11,16 @@ type CatalogState = { productId: number; stock: number; lowStockThreshold: numbe
 function ProductVisual({ product, large = false, state }: { product: Product; large?: boolean; state?: CatalogState }) {
   const images = state?.media.filter((media) => media.type === "image") ?? [];
   const [slide, setSlide] = useState(0);
-  useEffect(() => { setSlide(0); if (images.length < 2) return; const timer = window.setInterval(() => setSlide((current) => (current + 1) % images.length), 3500); return () => window.clearInterval(timer); }, [product.id, images.length]);
-  const image = images[slide % Math.max(images.length, 1)];
-  if (image) return <div className={`product-visual product-photo ${large ? "product-visual--large" : ""}`}><img key={image.id} src={image.url} alt={image.alt || product.name} />{images.length > 1 && <div className="product-slide-dots">{images.map((item, index) => <button key={item.id} aria-label={`Show image ${index + 1}`} className={index === slide ? "active" : ""} onClick={(event) => { event.stopPropagation(); setSlide(index); }} />)}</div>}</div>;
+  const active = slide % Math.max(images.length, 1);
+  const image = images[active];
+  if (image) return <div className={`product-visual product-photo ${large ? "product-visual--large" : ""}`}>
+    <img key={image.id} src={image.url} alt={image.alt || product.name} />
+    {large && images.length > 1 && <div className="product-gallery-controls">
+      <button type="button" aria-label="Previous photo" onClick={() => setSlide((active + images.length - 1) % images.length)}>‹</button>
+      <span aria-live="polite">{active + 1} / {images.length}</span>
+      <button type="button" aria-label="Next photo" onClick={() => setSlide((active + 1) % images.length)}>›</button>
+    </div>}
+  </div>;
   return (
     <div className={`product-visual photo-pending ${large ? "product-visual--large" : ""}`} style={{ "--shade": product.shade, "--accent": product.accent } as React.CSSProperties}>
       <span className="photo-monogram">AQ</span>
