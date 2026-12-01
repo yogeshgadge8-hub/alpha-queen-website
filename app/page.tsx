@@ -13,14 +13,22 @@ function ProductVisual({ product, large = false, state }: { product: Product; la
   const [slide, setSlide] = useState(0);
   const active = slide % Math.max(images.length, 1);
   const image = images[active];
-  if (image) return <div className={`product-visual product-photo ${large ? "product-visual--large" : ""}`}>
-    <img key={image.id} src={image.url} alt={image.alt || product.name} />
-    {large && images.length > 1 && <div className="product-gallery-controls">
-      <button type="button" aria-label="Previous photo" onClick={() => setSlide((active + images.length - 1) % images.length)}>‹</button>
-      <span aria-live="polite">{active + 1} / {images.length}</span>
-      <button type="button" aria-label="Next photo" onClick={() => setSlide((active + 1) % images.length)}>›</button>
+  if (image && large) return <div className={`product-gallery ${images.length > 1 ? "product-gallery--multiple" : ""}`}>
+    {images.length > 1 && <div className="product-gallery-thumbnails" role="group" aria-label="Product photos">
+      {images.map((photo, index) => <button key={photo.id} type="button" aria-label={`Show photo ${index + 1} of ${images.length}`} aria-pressed={active === index} onPointerEnter={(event) => { if (event.pointerType === "mouse") setSlide(index); }} onClick={() => setSlide(index)}>
+        <img src={photo.url} alt="" loading="lazy" />
+      </button>)}
     </div>}
+    <div className="product-visual product-photo product-visual--large">
+      <img key={image.id} src={image.url} alt={image.alt || product.name} />
+      {images.length > 1 && <div className="product-gallery-controls">
+        <button type="button" aria-label="Previous photo" onClick={() => setSlide((active + images.length - 1) % images.length)}>‹</button>
+        <span aria-live="polite">{active + 1} / {images.length}</span>
+        <button type="button" aria-label="Next photo" onClick={() => setSlide((active + 1) % images.length)}>›</button>
+      </div>}
+    </div>
   </div>;
+  if (image) return <div className="product-visual product-photo"><img src={image.url} alt={image.alt || product.name} /></div>;
   return (
     <div className={`product-visual photo-pending ${large ? "product-visual--large" : ""}`} style={{ "--shade": product.shade, "--accent": product.accent } as React.CSSProperties}>
       <span className="photo-monogram">AQ</span>
