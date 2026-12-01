@@ -129,6 +129,12 @@ h1 em,h2 em { color:var(--terracotta); font-weight:700; font-style:normal; }
 .product-gallery-controls { display:flex; align-items:center; justify-content:center; gap:16px; padding:8px; }
 .product-gallery-controls button { font-size:20px; min-width:36px; min-height:36px; background:#fff; border:1px solid var(--line); border-radius:50%; cursor:pointer; }
 .product-gallery { background:#fff; }
+.product-gallery-zoom { overflow:hidden; }
+.product-gallery-zoom img { display:block; width:100%; height:auto; max-height:65vh; object-fit:contain; transform-origin:var(--zoom-x,50%) var(--zoom-y,50%); }
+@media (hover:hover) and (pointer:fine) {
+  .product-gallery-zoom { cursor:zoom-in; }
+  .product-gallery-zoom:hover img { transform:scale(2); }
+}
 .product-gallery--multiple { display:grid; grid-template-columns:58px minmax(0,1fr); gap:10px; padding:12px; align-items:start; }
 .product-gallery-thumbnails { display:flex; flex-direction:column; gap:8px; max-height:65vh; overflow:auto; padding:3px; }
 .product-gallery-thumbnails button { flex:none; width:52px; height:52px; display:grid; place-items:center; padding:3px; border:1px solid #d5dbd6; border-radius:8px; background:#fff; cursor:pointer; }

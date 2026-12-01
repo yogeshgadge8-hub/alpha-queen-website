@@ -28,7 +28,16 @@ function ProductVisual({ product, large = false, state }: { product: Product; la
       </button>)}
     </div>}
     <div className="product-visual product-photo product-visual--large">
-      <img key={image.id} src={image.url} alt={image.alt || product.name} />
+      <div className="product-gallery-zoom"
+        onPointerMove={(event) => {
+          if (event.pointerType !== "mouse") return;
+          const frame = event.currentTarget;
+          const bounds = frame.getBoundingClientRect();
+          frame.style.setProperty("--zoom-x", `${(event.clientX - bounds.left) / bounds.width * 100}%`);
+          frame.style.setProperty("--zoom-y", `${(event.clientY - bounds.top) / bounds.height * 100}%`);
+        }}>
+        <img key={image.id} src={image.url} alt={image.alt || product.name} />
+      </div>
       {images.length > 1 && <div className="product-gallery-controls">
         <button type="button" aria-label="Previous photo" onClick={() => setSlide((active + images.length - 1) % images.length)}>‹</button>
         <span aria-live="polite">{active + 1} / {images.length}</span>
