@@ -57,6 +57,7 @@ export async function validateOrder(value: unknown): Promise<OrderInput> {
     });
   }
   if (!items.length) throw new Error("Add at least one product");
+  if (source === "website") items = combinedItems(items);
   for (const field of ["customerName", "addressLine1", "city", "state"] as const) {
     if (!clean(body[field])) throw new Error("Complete all required customer and address fields");
   }
@@ -71,9 +72,18 @@ export async function validateOrder(value: unknown): Promise<OrderInput> {
   };
 }
 
-export async function createOrder(input: OrderInput): Promise<OrderRecord> {
+function combinedItems(items: OrderItem[]) {
+  const counts = new Map<string, OrderItem>();
+  for (const item of items) {
+    const previous = counts.get(item.id);
+    counts.set(item.id, { ...item, qty: item.qty + (previous?.qty ?? 0) });
+  }
+  return [...counts.values()].sort((a, b) => Number(a.id) - Number(b.id));
+}
+
+export async function createOrder(input: OrderInput, createGatewayOrder?: (id: string, total: number) => Promise<string>, checkoutId?: string): Promise<OrderRecord> {
   await ensureSchema();
-  if (input.source === "website") {
+  if (input.source === "website" || createGatewayOrder) {
     for (const item of input.items) {
       const [inventoryRows] = await database().query<(RowDataPacket & { stock: number })[]>("SELECT stock FROM inventory WHERE product_id = ? LIMIT 1", [Number(item.id)]);
       const stock = Number(inventoryRows[0]?.stock ?? 0);
@@ -81,16 +91,28 @@ export async function createOrder(input: OrderInput): Promise<OrderRecord> {
     }
   }
   const uniqueSuffix = crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase();
-  const id = `AQ-${new Date().toISOString().slice(2, 10).replace(/-/g, "")}-${uniqueSuffix}`;
+  const id = checkoutId ?? `AQ-${new Date().toISOString().slice(2, 10).replace(/-/g, "")}-${uniqueSuffix}`;
   const subtotal = input.items.reduce((sum, item) => sum + item.price * item.qty, 0);
   const shipping = input.shipping ?? 0;
   const total = subtotal + shipping;
   const createdAt = new Date();
   const initialStatus = input.paymentStatus === "paid" ? "confirmed" : "new";
-  await database().execute(`INSERT INTO orders
+  const gatewayOrderId = await createGatewayOrder?.(id, total);
+  const connection = await database().getConnection();
+  try {
+    await connection.beginTransaction();
+    await connection.execute(`INSERT INTO orders
     (id, source, status, customer_name, mobile, address_line1, address_line2, landmark, pincode, city, state, items_json, subtotal, shipping, total, payment_status, note, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [id, input.source, initialStatus, input.customerName, input.mobile, input.addressLine1, input.addressLine2 ?? "", input.landmark ?? "", input.pincode, input.city, input.state, JSON.stringify(input.items), subtotal, shipping, total, input.paymentStatus ?? "pending", input.note ?? "", createdAt]);
+    if (gatewayOrderId) await connection.execute("INSERT INTO razorpay_orders (order_id, gateway_order_id) VALUES (?, ?)", [id, gatewayOrderId]);
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
   return { ...input, id, status: initialStatus, subtotal, shipping, total, createdAt: createdAt.toISOString() };
 }
 
@@ -117,7 +139,24 @@ export async function updateOrderStatus(id: string, status: string) {
   await database().execute("UPDATE orders SET status = ? WHERE id = ?", [status, id]);
 }
 
-export async function confirmOrderPayment(id: string) {
+export async function findRazorpayOrder(gatewayOrderId: string) {
+  await ensureSchema();
+  const [rows] = await database().execute<(RowDataPacket & { order_id: string })[]>(
+    "SELECT order_id FROM razorpay_orders WHERE gateway_order_id = ?", [gatewayOrderId],
+  );
+  return rows[0]?.order_id;
+}
+
+export async function storedCheckout(id: string) {
+  await ensureSchema();
+  const [rows] = await database().execute<(RowDataPacket & {
+    gateway_order_id: string; total: number; payment_status: string; status: string;
+  })[]>(`SELECT gateway_order_id, total, payment_status, status
+    FROM orders JOIN razorpay_orders ON razorpay_orders.order_id = orders.id WHERE orders.id = ?`, [id]);
+  return rows[0];
+}
+
+export async function confirmOrderPayment(id: string, payment?: { id: string; order_id: string; amount: number; currency: string; status: string }) {
   if (!id.startsWith("AQ-")) throw new Error("Invalid order id");
   await ensureSchema();
   const connection = await database().getConnection();
@@ -126,21 +165,40 @@ export async function confirmOrderPayment(id: string) {
     const [rows] = await connection.query<OrderRow[]>("SELECT * FROM orders WHERE id = ? FOR UPDATE", [id]);
     const order = rows[0];
     if (!order) throw new Error("Order not found");
-    if (order.payment_status === "paid") { await connection.commit(); return; }
-    if (order.source === "website") {
-      const items = JSON.parse(order.items_json) as OrderItem[];
+    const [gatewayRows] = await connection.execute<(RowDataPacket & { gateway_order_id: string; payment_id: string | null })[]>(
+      "SELECT gateway_order_id, payment_id FROM razorpay_orders WHERE order_id = ?", [id],
+    );
+    const gateway = gatewayRows[0];
+    if (payment) {
+      if (!gateway || gateway.gateway_order_id !== payment.order_id ||
+        payment.currency !== "INR" || payment.amount !== Number(order.total) * 100 || payment.status !== "captured" ||
+        (gateway.payment_id && gateway.payment_id !== payment.id)) throw new Error("Payment does not match this order");
+    } else if (gateway) {
+      throw new Error("This order requires Razorpay payment verification");
+    }
+    if (order.payment_status === "paid") { await connection.commit(); return { needsStockReview: order.status === "new" || order.status === "cancelled" }; }
+    let needsStockReview = order.status === "cancelled";
+    if (order.source === "website" || gateway) {
+      const items = combinedItems(JSON.parse(order.items_json) as OrderItem[]);
       for (const item of items) {
         const productId = Number(item.id);
         const [inventoryRows] = await connection.query<(RowDataPacket & { stock: number })[]>("SELECT stock FROM inventory WHERE product_id = ? FOR UPDATE", [productId]);
         const stock = Number(inventoryRows[0]?.stock ?? 0);
-        if (stock < item.qty) throw new Error(`${item.name} has only ${stock} unit(s) in stock`);
+        if (stock < item.qty) {
+          if (!payment) throw new Error(`${item.name} has only ${stock} unit(s) in stock`);
+          needsStockReview = true;
+        }
       }
-      for (const item of items) {
+      for (const item of needsStockReview ? [] : items) {
         await connection.execute("UPDATE inventory SET stock = stock - ?, updated_at = ? WHERE product_id = ?", [item.qty, new Date(), Number(item.id)]);
       }
     }
-    await connection.execute("UPDATE orders SET payment_status = 'paid', status = 'confirmed' WHERE id = ?", [id]);
+    if (payment) await connection.execute("UPDATE razorpay_orders SET payment_id = ? WHERE order_id = ?", [payment.id, id]);
+    const note = needsStockReview ? "Razorpay payment captured; check stock or cancellation before fulfilment. Stock was not deducted." : "";
+    await connection.execute("UPDATE orders SET payment_status = 'paid', status = ?, note = CONCAT_WS(' ', NULLIF(note, ''), NULLIF(?, '')) WHERE id = ?",
+      [needsStockReview ? order.status : "confirmed", note, id]);
     await connection.commit();
+    return { needsStockReview };
   } catch (error) {
     await connection.rollback();
     throw error;
@@ -150,5 +208,8 @@ export async function confirmOrderPayment(id: string) {
 export async function deleteOrder(id: string) {
   if (!id.startsWith("AQ-")) throw new Error("Invalid order id");
   await ensureSchema();
-  await database().execute("DELETE FROM orders WHERE id = ?", [id]);
+  const [result] = await database().execute<import("mysql2/promise").ResultSetHeader>(
+    "DELETE FROM orders WHERE id = ? AND NOT EXISTS (SELECT 1 FROM razorpay_orders WHERE order_id = ?)", [id, id],
+  );
+  if (!result.affectedRows) throw new Error("Order not found or linked to a Razorpay payment attempt");
 }

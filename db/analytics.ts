@@ -1,5 +1,6 @@
 import type { RowDataPacket } from "mysql2/promise";
 import { database, ensureSchema } from "@/db/mysql";
+import { razorpayConfig } from "@/lib/razorpay";
 
 export type AnalyticsSettings = {
   gstRate: number;
@@ -103,8 +104,8 @@ export async function analyticsSnapshot() {
     integrations: {
       smtp: Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASSWORD && process.env.SMTP_FROM),
       emailOtp: Boolean(process.env.SMTP_HOST && process.env.EMAIL_OTP_SECRET),
-      paymentGateway: Boolean(process.env.PAYMENT_GATEWAY_PROVIDER && process.env.PAYMENT_GATEWAY_KEY_ID && process.env.PAYMENT_GATEWAY_SECRET),
-      paymentProvider: process.env.PAYMENT_GATEWAY_PROVIDER || "Not configured",
+      paymentGateway: Boolean(razorpayConfig()),
+      paymentProvider: razorpayConfig() ? "Razorpay" : "Not configured",
     },
   };
 }

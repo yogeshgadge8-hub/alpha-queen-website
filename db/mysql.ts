@@ -57,6 +57,19 @@ async function initializeSchema() {
     INDEX idx_orders_mobile (mobile)
   ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
 
+  await db.query(`CREATE TABLE IF NOT EXISTS razorpay_orders (
+    order_id VARCHAR(40) PRIMARY KEY,
+    gateway_order_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+    payment_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL UNIQUE
+  ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
+
+  await db.query(`CREATE TABLE IF NOT EXISTS whatsapp_deliveries (
+    message_hash CHAR(64) PRIMARY KEY,
+    lease_until DATETIME(3) NOT NULL,
+    sent_at DATETIME(3) NULL,
+    INDEX idx_whatsapp_deliveries_sent (sent_at)
+  ) CHARACTER SET ascii COLLATE ascii_bin`);
+
   await db.query(`CREATE TABLE IF NOT EXISTS admins (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     username VARCHAR(80) NOT NULL UNIQUE,

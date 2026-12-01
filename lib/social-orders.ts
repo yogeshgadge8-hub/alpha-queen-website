@@ -1,0 +1,171 @@
+import { createHash } from "node:crypto";
+import type { ResultSetHeader } from "mysql2/promise";
+import { database, ensureSchema } from "@/db/mysql";
+import { publicCatalogSnapshot } from "@/db/catalog-state";
+import { razorpayConfig, validSignature } from "@/lib/razorpay";
+import { issueCart, parseCart, type SocialChannel } from "@/lib/whatsapp-cart";
+import { interpretShoppingMessage } from "@/lib/whatsapp-ai";
+
+function config(source: SocialChannel) {
+  const prefix = source === "instagram" ? "INSTAGRAM" : "WHATSAPP";
+  const verifyToken = process.env[`${prefix}_VERIFY_TOKEN`];
+  const appSecret = process.env[`${prefix}_APP_SECRET`];
+  const token = process.env[`${prefix}_ACCESS_TOKEN`];
+  const version = process.env[`${prefix}_GRAPH_VERSION`];
+  const accountId = source === "instagram" ? process.env.INSTAGRAM_ACCOUNT_ID : process.env.WHATSAPP_PHONE_NUMBER_ID;
+  const instagramLogin = process.env.INSTAGRAM_LOGIN_MODE ?? "unified";
+  const { WHATSAPP_CHECKOUT_SECRET: cartSecret, WHATSAPP_STORE_URL: storeUrl } = process.env;
+  if (!verifyToken || !appSecret || !accountId || !/^\d+$/.test(accountId) || !token || !cartSecret ||
+      cartSecret.length < 32 || cartSecret === appSecret || !version || !/^v\d+\.0$/.test(version) || !storeUrl) return null;
+  if (source === "instagram" && instagramLogin !== "unified" && instagramLogin !== "instagram") return null;
+  try {
+    const origin = new URL(storeUrl);
+    if (origin.protocol !== "https:" || origin.username || origin.password) return null;
+    const host = source === "instagram" && instagramLogin === "instagram" ? "graph.instagram.com" : "graph.facebook.com";
+    return { source, verifyToken, appSecret, accountId, token, cartSecret, version, host, origin: origin.origin };
+  } catch { return null; }
+}
+
+export function verifySocialWebhook(request: Request, source: SocialChannel) {
+  const settings = config(source);
+  const params = new URL(request.url).searchParams;
+  const challenge = params.get("hub.challenge");
+  if (!settings || params.get("hub.mode") !== "subscribe" ||
+      params.get("hub.verify_token") !== settings.verifyToken || !challenge) return new Response(null, { status: 403 });
+  return new Response(challenge);
+}
+
+type Message = { id: string; from: string; timestamp: string; type: string; text?: { body?: string } };
+type Settings = NonNullable<ReturnType<typeof config>>;
+
+async function reply(message: Message, settings: Settings) {
+  const question = message.text?.body?.trim() ?? "";
+  if (/^(help|support|मदत)$/iu.test(question)) {
+    return "Alpha Queen support: care@alphaqueenofficial.com. If you have an order, include your order reference.";
+  }
+  const { products, catalog } = await publicCatalogSnapshot();
+  const inventory = new Map(catalog.map((product) => [product.productId, product.stock]));
+  const available = products.filter((product) => (inventory.get(product.id) ?? 0) > 0 && product.price > 0);
+  const directIds = parseCart(question);
+  const ai = directIds || /^(hi|hello|hey|namaste|नमस्कार|catalog(?:ue)?|list)(?: \d+)?$/iu.test(question)
+    ? null : await interpretShoppingMessage(question, available.map(({ id, name }) => ({ id, name })));
+  if (ai?.reply) return ai.reply;
+  const ids = directIds ?? ai?.ids;
+  if (ids) {
+    if (!razorpayConfig()) return "Prepaid checkout is currently unavailable. Please try again later.";
+    const counts = new Map<number, number>();
+    for (const id of ids) counts.set(id, (counts.get(id) ?? 0) + 1);
+    const lines: string[] = [];
+    let subtotal = 0;
+    for (const [id, quantity] of counts) {
+      const product = available.find((entry) => entry.id === id);
+      if (!product || (inventory.get(id) ?? 0) < quantity) {
+        return "Some items or quantities are unavailable. Send CATALOG for the current product list.";
+      }
+      subtotal += product.price * quantity;
+      lines.push(`${product.name} × ${quantity}`);
+    }
+    const shipping = subtotal >= 699 ? 0 : 75;
+    const url = new URL("/checkout", settings.origin);
+    url.searchParams.set("wa", issueCart(ids, message.id, Number(message.timestamp), settings.cartSecret, settings.source));
+    const cartLines = lines.join("\n");
+    const summary = cartLines.length > 240 ? `${ids.length} units. Full cart details at checkout.` : cartLines;
+    return `Your Alpha Queen cart\n${summary}\nShipping: ₹${shipping}\nTotal: ₹${subtotal + shipping}\n\nAdd your delivery address and pay securely with Razorpay:\n${url}\n\nThis link is valid for 24 hours. Final price and availability are checked at checkout.`;
+  }
+  if (/^(?:buy|order|ऑर्डर)\b/iu.test(question)) return "Use product codes and quantities, for example BUY 3x2, 5. Send CATALOG to see product codes.";
+  const pageMatch = /^(?:catalog|catalogue|list)\s+(\d{1,4})$/i.exec(question);
+  const page = Math.max(1, Number(pageMatch?.[1] ?? 1));
+  const pageSize = settings.source === "instagram" ? 5 : 10;
+  const list = available.slice((page - 1) * pageSize, page * pageSize);
+  if (!available.length) return `Thanks for messaging Alpha Queen. Our products are currently unavailable. See the store: ${settings.origin}/#shop`;
+  if (!list.length) return "That catalogue page is unavailable. Send CATALOG to start from the first page.";
+  const rows = list.map((item) => `${item.id}. ${item.name.slice(0, 85)} — ₹${item.price}`);
+  const next = available.length > page * pageSize ? `\nMore products: send CATALOG ${page + 1}` : "";
+  return `Alpha Queen · In stock\n${rows.join("\n")}\n\nTo order, send BUY followed by a product code, e.g. BUY ${list[0].id}x2.${next}\nFull catalogue: ${settings.origin}/#shop\nSend HELP for support.`;
+}
+
+async function deliver(message: Message, settings: Settings) {
+  const recipientPattern = settings.source === "instagram" ? /^\d{1,30}$/ : /^91[0-9]{10}$/;
+  if (!message.id || message.id.length > 512 || !recipientPattern.test(message.from)) return true;
+  const age = Date.now() / 1000 - Number(message.timestamp);
+  if (!Number.isFinite(age) || age < -300 || age >= 86400) return true;
+  const hash = messageHash(message.id, settings.source);
+  await ensureSchema();
+  const db = database();
+  await db.execute("INSERT IGNORE INTO whatsapp_deliveries (message_hash, lease_until) VALUES (?, UTC_TIMESTAMP(3))", [hash]);
+  const [claim] = await db.execute<ResultSetHeader>(`UPDATE whatsapp_deliveries
+    SET lease_until = UTC_TIMESTAMP(3) + INTERVAL 90 SECOND
+    WHERE message_hash = ? AND sent_at IS NULL AND lease_until <= UTC_TIMESTAMP(3)`, [hash]);
+  if (!claim.affectedRows) return false;
+  try {
+    const body = await reply(message, settings);
+    const isInstagram = settings.source === "instagram";
+    const payload = isInstagram
+      ? { recipient: { id: message.from }, message: { text: body } }
+      : { messaging_product: "whatsapp", to: message.from, type: "text", text: { body } };
+    const response = await fetch(`https://${settings.host}/${settings.version}/${settings.accountId}/messages`, {
+      method: "POST",
+      headers: { "Authorization": `Bearer ${settings.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(10_000),
+    });
+    const result = response.ok ? await response.json() : null;
+    if (!(isInstagram ? result?.message_id : result?.messages?.[0]?.id)) throw new Error("Social message delivery failed");
+    await db.execute("UPDATE whatsapp_deliveries SET sent_at = UTC_TIMESTAMP(3) WHERE message_hash = ?", [hash]);
+    return true;
+  } catch (error) {
+    await db.execute("UPDATE whatsapp_deliveries SET lease_until = UTC_TIMESTAMP(3) WHERE message_hash = ?", [hash]);
+    throw error;
+  }
+}
+
+function messageHash(id: string, source: SocialChannel) {
+  return createHash("sha256").update(source === "instagram" ? `instagram:${id}` : id).digest("hex");
+}
+
+type InstagramEvent = {
+  sender?: { id?: string }; recipient?: { id?: string }; timestamp?: number;
+  message?: { mid?: string; text?: string; is_echo?: boolean; is_self?: boolean; is_deleted?: boolean };
+};
+
+type InstagramEntry = { id?: string; messaging?: InstagramEvent[]; changes?: { field?: string; value?: InstagramEvent }[] };
+
+function instagramMessages(entries: InstagramEntry[], accountId: string): Message[] {
+  return entries.flatMap((entry) => {
+    if (entry.id !== accountId) return [];
+    const changes = (entry.changes ?? []).flatMap(({ field, value }) => field === "messages" && value ? [value] : []);
+    return [...(entry.messaging ?? []), ...changes].flatMap((event) => {
+    const { sender, recipient, timestamp, message } = event;
+    if (recipient?.id !== accountId || !sender?.id || sender.id === accountId ||
+        !message?.mid || message.is_echo || message.is_self || message.is_deleted ||
+        !message.text || typeof timestamp !== "number" || !Number.isFinite(timestamp)) return [];
+      return [{ id: message.mid, from: sender.id, timestamp: String(Math.floor(timestamp / 1000)), type: "text", text: { body: message.text } }];
+    });
+  });
+}
+
+export async function receiveSocialWebhook(request: Request, source: SocialChannel) {
+  const settings = config(source);
+  if (!settings) return new Response(null, { status: 503 });
+  const raw = Buffer.from(await request.arrayBuffer());
+  const signature = /^sha256=([a-f0-9]{64})$/i.exec(request.headers.get("x-hub-signature-256") ?? "");
+  if (!validSignature(raw, signature?.[1], settings.appSecret)) return new Response(null, { status: 401 });
+  try {
+    const event = JSON.parse(raw.toString("utf8"));
+    if (event.object !== (source === "instagram" ? "instagram" : "whatsapp_business_account")) return new Response(null, { status: 200 });
+    const messages: Message[] = source === "instagram" ? instagramMessages(event.entry ?? [], settings.accountId)
+      : (event.entry ?? []).flatMap((entry: { changes?: { field?: string; value?: { metadata?: { phone_number_id?: string }; messages?: Message[] } }[] }) =>
+        (entry.changes ?? []).flatMap(({ field, value }) =>
+          field === "messages" && value?.metadata?.phone_number_id === settings.accountId ? value.messages ?? [] : []));
+    let pending = false;
+    for (const message of messages) {
+      if (!await deliver(message, settings)) {
+        const [rows] = await database().execute("SELECT 1 FROM whatsapp_deliveries WHERE message_hash = ? AND sent_at IS NOT NULL", [messageHash(message.id, source)]);
+        if (!(rows as unknown[]).length) pending = true;
+      }
+    }
+    return new Response(null, { status: pending ? 503 : 200 });
+  } catch {
+    return new Response(null, { status: 503 });
+  }
+}
