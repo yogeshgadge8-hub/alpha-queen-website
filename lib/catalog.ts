@@ -13,6 +13,9 @@ export type Product = {
   badge?: string;
   size: string;
   concern: string;
+  description?: string;
+  directions?: string;
+  precautions?: string;
   active?: boolean;
 };
 

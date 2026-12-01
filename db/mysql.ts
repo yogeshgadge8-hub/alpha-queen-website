@@ -119,6 +119,10 @@ async function initializeSchema() {
 
   try { await db.query("ALTER TABLE store_products ADD COLUMN purchase_cost DECIMAL(10,2) UNSIGNED NOT NULL DEFAULT 0 AFTER price"); }
   catch (error) { if ((error as { code?: string }).code !== "ER_DUP_FIELDNAME") throw error; }
+  for (const definition of ["description TEXT NULL", "directions TEXT NULL", "precautions TEXT NULL"]) {
+    try { await db.query(`ALTER TABLE store_products ADD COLUMN ${definition}`); }
+    catch (error) { if ((error as { code?: string }).code !== "ER_DUP_FIELDNAME") throw error; }
+  }
 
   await db.query(`CREATE TABLE IF NOT EXISTS analytics_settings (
     id TINYINT UNSIGNED PRIMARY KEY,
