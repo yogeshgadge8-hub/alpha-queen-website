@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { productCategoryNames, type Product } from "@/lib/catalog";
+import { productCategoryNames, productDiscountPercent, type Product } from "@/lib/catalog";
 
 type Media = { id: number; type: "image" | "video"; url: string; alt: string };
 type CatalogState = { productId: number; stock: number; lowStockThreshold: number; rating: number; reviewCount: number; media: Media[] };
@@ -19,6 +19,7 @@ const productTemplates: { label: string; note: string; product: ProductDraft }[]
 ];
 
 function ProductFields({ value, onChange }: { value: Omit<AdminProduct, "rating" | "reviews">; onChange: (patch: Partial<AdminProduct>) => void }) {
+  const discount = productDiscountPercent(value.oldPrice, value.price);
   return <div className="product-editor-grid">
     <label><span>Product name *</span><input value={value.name} onChange={(e) => onChange({ name: e.target.value })} /></label>
     <label><span>Category *</span><input list="catalog-category-options" value={value.category} onChange={(e) => onChange({ category: e.target.value })} placeholder="Choose or type category" /></label>
@@ -28,7 +29,8 @@ function ProductFields({ value, onChange }: { value: Omit<AdminProduct, "rating"
     <label className="wide"><span>Precautions</span><textarea rows={2} maxLength={1000} value={value.precautions ?? ""} onChange={(e) => onChange({ precautions: e.target.value })} /></label>
     <label><span>Selling price ₹ *</span><input type="number" min="0" value={value.price} onChange={(e) => onChange({ price: Number(e.target.value) })} /></label>
     <label><span>Purchase cost ₹ *</span><input type="number" min="0" step="0.01" value={value.purchaseCost} onChange={(e) => onChange({ purchaseCost: Number(e.target.value) })} /></label>
-    <label><span>Old price ₹</span><input type="number" min="0" value={value.oldPrice ?? ""} onChange={(e) => onChange({ oldPrice: e.target.value ? Number(e.target.value) : undefined })} /></label>
+    <label><span>MRP ₹ (optional)</span><input type="number" min="0" value={value.oldPrice ?? ""} onChange={(e) => onChange({ oldPrice: e.target.value ? Number(e.target.value) : undefined })} /></label>
+    <div className="catalog-discount-preview"><strong>Discount: {discount}%</strong><small>Calculated from MRP and selling price.</small></div>
     <label><span>Size</span><input value={value.size} onChange={(e) => onChange({ size: e.target.value })} placeholder="100 ml" /></label>
     <label><span>Concern / benefit</span><input value={value.concern} onChange={(e) => onChange({ concern: e.target.value })} /></label>
     <label><span>Pack type</span><select value={value.form} onChange={(e) => onChange({ form: e.target.value as Product["form"] })}><option value="pump">Pump bottle</option><option value="tube">Tube</option><option value="jar">Jar</option><option value="soap">Soap bar</option><option value="combo">Combo / bundle</option></select></label>

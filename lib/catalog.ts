@@ -19,6 +19,11 @@ export type Product = {
   active?: boolean;
 };
 
+export function productDiscountPercent(mrp: number | undefined, price: number) {
+  if (!mrp || price <= 0 || mrp <= price) return 0;
+  return Math.floor(((mrp - price) / mrp) * 1000 + 1e-9) / 10;
+}
+
 // Temporarily hide pre-launch categories from customers, without changing inventory.
 const hiddenStorefrontCategories = new Set(["body scrub", "body wash", "herbal skin care"]);
 export const isStorefrontCategory = (category: string) =>
