@@ -1,15 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { categories, isStorefrontCategory, productDiscountPercent, products, type Product } from "@/lib/catalog";
+import { categories, isStorefrontCategory, productDiscountPercent, productUnitPrice, products, type Product } from "@/lib/catalog";
 
 const visibleCategories = categories.filter((item) => isStorefrontCategory(item.name));
 
 function ProductPrice({ product }: { product: Product }) {
   const discount = productDiscountPercent(product.oldPrice, product.price);
+  const unitPrice = productUnitPrice(product.price, product.size);
   return <div className="product-price-values"><div className="product-price-current">
     {discount > 0 && <strong className="product-discount-badge">-{discount}%</strong>}
     <b>₹{product.price}</b>
+    {unitPrice && <small className="product-unit-price">({unitPrice})</small>}
     </div>
     {product.oldPrice && product.oldPrice > product.price ? <del>MRP ₹{product.oldPrice}</del> : null}
   </div>;

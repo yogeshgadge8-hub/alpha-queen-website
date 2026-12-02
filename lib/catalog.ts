@@ -24,6 +24,31 @@ export function productDiscountPercent(mrp: number | undefined, price: number) {
   return Math.floor(((mrp - price) / mrp) * 1000 + 1e-9) / 10;
 }
 
+const unitPriceFormat = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 });
+
+export function productUnitPrice(price: number, size: string) {
+  if (!Number.isFinite(price) || price <= 0) return null;
+  const value = size.trim().toLowerCase();
+  const measure = "(\\d+(?:\\.\\d+)?)\\s*(kg|gm|g|ml|litres?|l)";
+  const pack = value.match(new RegExp(`^pack\\s+of\\s+(\\d+)\\s*[·×x,|-]\\s*${measure}\\s*(?:each|per\\s+unit)$`));
+  const multiplied = value.match(new RegExp(`^(\\d+)\\s*[×x]\\s*${measure}$`));
+  const single = value.match(new RegExp(`^${measure}$`));
+  const measured = pack ?? multiplied;
+  const format = (amount: number, unit: string) => Number.isFinite(amount) ? `₹${unitPriceFormat.format(amount)} / ${unit}` : null;
+
+  if (measured || single) {
+    const count = measured ? Number(measured[1]) : 1;
+    const quantity = Number(measured ? measured[2] : single?.[1]);
+    const unit = measured ? measured[3] : single?.[2];
+    const total = count * quantity * (/^(kg|l|litres?)$/.test(unit ?? "") ? 1000 : 1);
+    if (total <= 0 || !Number.isFinite(total)) return null;
+    return /^(ml|l|litres?)$/.test(unit ?? "") ? format(price / total, "ml") : format(price / total * 100, "100 g");
+  }
+
+  const count = Number(value.match(/^(?:pack\s+of\s+)?(\d+)\s*(?:pcs?\.?|pieces?|units?|bars?|count|each)?$/)?.[1]);
+  return count > 0 && Number.isFinite(count) ? format(price / count, "each") : null;
+}
+
 // Temporarily hide pre-launch categories from customers, without changing inventory.
 const hiddenStorefrontCategories = new Set(["body scrub", "body wash", "herbal skin care"]);
 export const isStorefrontCategory = (category: string) =>

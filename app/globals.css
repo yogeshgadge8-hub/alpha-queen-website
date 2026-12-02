@@ -112,6 +112,7 @@ h1 em,h2 em { color:var(--terracotta); font-weight:700; font-style:normal; }
 .price del { font-size:10px; color:#9b9288; }
 .product-price-values { display:grid; gap:3px; }
 .product-price-current { display:flex; align-items:baseline; flex-wrap:wrap; gap:6px; }
+.product-price-current .product-unit-price { color:#655e56; font-size:11px; letter-spacing:normal; text-transform:none; white-space:nowrap; }
 .product-price-values b { font-size:20px; }
 .product-price-values del { font-size:12px; color:#655e56; }
 .product-discount-badge { color:#b12704; font-size:14px; font-weight:800; }
