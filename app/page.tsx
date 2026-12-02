@@ -63,7 +63,6 @@ function PromiseGallery({ product, state }: { product: Product; state?: CatalogS
   const images = state?.media.filter((media) => media.type === "image") ?? [];
   const [slide, setSlide] = useState(0);
   const [paused, setPaused] = useState(false);
-  const [hovered, setHovered] = useState(false);
   const [visible, setVisible] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
   const count = images.length;
@@ -71,24 +70,23 @@ function PromiseGallery({ product, state }: { product: Product; state?: CatalogS
 
   useEffect(() => {
     if (!frame.current) return;
-    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), { threshold: 0.25 });
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
     observer.observe(frame.current);
     return () => observer.disconnect();
   }, [count]);
 
   useEffect(() => {
-    if (!visible || paused || hovered || count < 2 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const timer = window.setInterval(() => setSlide((current) => (current + 1) % count), 4000);
-    return () => window.clearInterval(timer);
-  }, [visible, paused, hovered, count]);
+    if (!visible || paused || count < 2 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const timer = window.setTimeout(() => setSlide((current) => (current + 1) % count), 4000);
+    return () => window.clearTimeout(timer);
+  }, [visible, paused, slide, count]);
 
   if (!count) return <ProductVisual product={product} large />;
   const image = images[active];
   const move = (offset: number) => {
-    setPaused(true);
     setSlide((current) => (current + count + offset) % count);
   };
-  return <div className="promise-gallery" ref={frame} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
+  return <div className="promise-gallery" ref={frame}>
     <img key={image.id} src={image.url} alt={image.alt || product.name} />
     {count > 1 && <div className="promise-gallery-controls" role="group" aria-label="Featured product photos">
       <button type="button" aria-label="Previous featured photo" onClick={() => move(-1)}>‹</button>
@@ -284,7 +282,7 @@ export default function Home() {
       </section>
 
       <section className="promise" id="story">
-        <div className="promise-art"><div className="arch">{promiseProduct && <PromiseGallery key={promiseProduct.id} product={promiseProduct} state={catalogState.find((item) => item.productId === promiseProduct.id)} />}</div><span className="promise-seal">MADE WITH CARE<br />✦<br />FOR EVERY BODY</span></div>
+        <div className="promise-art"><div className="promise-photo-frame">{promiseProduct && <PromiseGallery key={promiseProduct.id} product={promiseProduct} state={catalogState.find((item) => item.productId === promiseProduct.id)} />}</div><span className="promise-seal">MADE WITH CARE<br />✦<br />FOR EVERY BODY</span></div>
         <div className="promise-copy"><span className="kicker">THE ALPHA QUEEN PROMISE</span><h2>Simple shopping.<br /><em>Confident beauty.</em></h2><p>One focused cosmetics destination with clear ingredients, sizes, prices and prepaid checkout. Final claims and product details will be added only after each formula is approved.</p><ul><li><span>01</span><div><b>Transparent product pages</b><small>Ingredients, usage and warnings presented clearly.</small></div></li><li><span>02</span><div><b>Secure prepaid orders</b><small>Payment confirmation and order tracking in one place.</small></div></li><li><span>03</span><div><b>Made for Indian customers</b><small>Mobile-first shopping and WhatsApp support planned.</small></div></li></ul><button className="text-button" onClick={() => scrollToShop()}>Explore products →</button></div>
       </section>
 
