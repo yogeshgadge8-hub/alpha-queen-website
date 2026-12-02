@@ -56,7 +56,7 @@ export default function CheckoutPage() {
 
   const items = useMemo(() => ids.map((id) => storeProducts.find((product) => product.id === id)).filter((product): product is Product => Boolean(product)), [ids, storeProducts]);
   const subtotal = items.reduce((sum, item) => sum + item.price, 0);
-  const shipping = subtotal >= 699 || subtotal === 0 ? 0 : 75;
+  const shipping = 0;
   const total = subtotal + shipping;
   const cartCounts = ids.reduce<Record<number, number>>((counts, id) => ({ ...counts, [id]: (counts[id] ?? 0) + 1 }), {});
   const insufficientStock = Object.entries(cartCounts).some(([id, quantity]) => (stock[Number(id)] ?? 0) < quantity);

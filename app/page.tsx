@@ -148,7 +148,7 @@ export default function Home() {
 
   return (
     <main className="storefront">
-      <div className="announcement"><span>✦ PREPAID ORDERS ONLY</span><span>✦ LAUNCH OFFER: QUEEN15</span><span>✦ FREE SHIPPING ABOVE ₹699</span><span>✦ SECURE CHECKOUT</span></div>
+      <div className="announcement"><span>✦ PREPAID ORDERS ONLY</span><span>✦ LAUNCH OFFER: QUEEN15</span><span>✦ FREE SHIPPING ON ALL ORDERS</span><span>✦ SECURE CHECKOUT</span></div>
       <header className="header">
         <button className="menu-button" aria-label="Open menu" onClick={() => setMenuOpen(!menuOpen)}>☰</button>
         <button className="logo" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} aria-label="Alpha Queen home"><img src="/images/alpha-queen-logo-header.png" alt="Alpha Queen" /></button>

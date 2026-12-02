@@ -61,12 +61,11 @@ export async function validateOrder(value: unknown): Promise<OrderInput> {
   for (const field of ["customerName", "addressLine1", "city", "state"] as const) {
     if (!clean(body[field])) throw new Error("Complete all required customer and address fields");
   }
-  const subtotal = items.reduce((sum, item) => sum + item.price * item.qty, 0);
   return {
     source: source as OrderInput["source"], customerName: clean(body.customerName), mobile,
     addressLine1: clean(body.addressLine1), addressLine2: clean(body.addressLine2), landmark: clean(body.landmark),
     pincode, city: clean(body.city), state: clean(body.state), items,
-    shipping: source === "website" ? (subtotal >= 699 ? 0 : 75) : Math.max(0, Math.round(Number(body.shipping) || 0)),
+    shipping: 0,
     paymentStatus: source === "website" ? "pending" : clean(body.paymentStatus) === "paid" ? "paid" : "pending",
     note: clean(body.note),
   };

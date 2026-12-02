@@ -1,7 +1,7 @@
 import { parseCart } from "./whatsapp-cart";
 
 const faq = {
-  shipping: "Delivery charges are ₹75. Shipping is free when the product subtotal reaches ₹699. The final total appears at checkout.",
+  shipping: "Shipping is free on all orders, with no minimum order amount. The final total appears at checkout.",
   payment: "Alpha Queen accepts prepaid payments via Razorpay. Choose your products and continue to our checkout to pay.",
   support: "For order tracking or help, contact care@alphaqueenofficial.com with your order reference.",
 };

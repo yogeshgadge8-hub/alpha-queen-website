@@ -65,12 +65,11 @@ async function reply(message: Message, settings: Settings) {
       subtotal += product.price * quantity;
       lines.push(`${product.name} × ${quantity}`);
     }
-    const shipping = subtotal >= 699 ? 0 : 75;
     const url = new URL("/checkout", settings.origin);
     url.searchParams.set("wa", issueCart(ids, message.id, Number(message.timestamp), settings.cartSecret, settings.source));
     const cartLines = lines.join("\n");
     const summary = cartLines.length > 240 ? `${ids.length} units. Full cart details at checkout.` : cartLines;
-    return `Your Alpha Queen cart\n${summary}\nShipping: ₹${shipping}\nTotal: ₹${subtotal + shipping}\n\nAdd your delivery address and pay securely with Razorpay:\n${url}\n\nThis link is valid for 24 hours. Final price and availability are checked at checkout.`;
+    return `Your Alpha Queen cart\n${summary}\nShipping: FREE\nTotal: ₹${subtotal}\n\nAdd your delivery address and pay securely with Razorpay:\n${url}\n\nThis link is valid for 24 hours. Final price and availability are checked at checkout.`;
   }
   if (/^(?:buy|order|ऑर्डर)\b/iu.test(question)) return "Use product codes and quantities, for example BUY 3x2, 5. Send CATALOG to see product codes.";
   const pageMatch = /^(?:catalog|catalogue|list)\s+(\d{1,4})$/i.exec(question);
