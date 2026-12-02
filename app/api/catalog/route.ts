@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const admin = new URL(request.url).searchParams.get("admin") === "1";
   if (admin && !(await currentAdmin())) return Response.json({ error: "Admin login required" }, { status: 401 });
-  try { return Response.json(admin ? await adminCatalogState() : await publicCatalogSnapshot()); }
+  try { return Response.json(admin ? await adminCatalogState() : await publicCatalogSnapshot(), { headers: { "Cache-Control": "private, no-store" } }); }
   catch (error) { return Response.json({ error: error instanceof Error ? error.message : "Unable to load catalog" }, { status: 500 }); }
 }
 

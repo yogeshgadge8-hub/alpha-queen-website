@@ -63,12 +63,13 @@ export default function Home() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [wishlistOpen, setWishlistOpen] = useState(false);
-  const [selected, setSelected] = useState<Product | null>(null);
+  const [selection, setSelected] = useState<Product | null>(null);
   const [toast, setToast] = useState("");
   const [catalogState, setCatalogState] = useState<CatalogState[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState("");
   const [storeProducts, setStoreProducts] = useState<Product[]>(() => products.filter((product) => isStorefrontCategory(product.category)));
+  const selected = selection ? storeProducts.find((product) => product.id === selection.id) ?? null : null;
   const [reviewFile, setReviewFile] = useState<File | null>(null);
   const [review, setReview] = useState({ orderId: "", mobile: "", customerName: "", rating: "5", title: "", text: "", mediaUrl: "" });
 
@@ -88,7 +89,11 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    void loadCatalog(); const timer = window.setInterval(() => void loadCatalog(), 30_000); return () => window.clearInterval(timer);
+    const refresh = () => { if (document.visibilityState === "visible") void loadCatalog(); };
+    void loadCatalog();
+    const timer = window.setInterval(refresh, 30_000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
   }, [loadCatalog]);
 
   const filtered = useMemo(() => storeProducts.filter((product) => {
