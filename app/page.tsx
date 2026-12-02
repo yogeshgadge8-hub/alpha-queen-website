@@ -88,7 +88,7 @@ export default function Home() {
       setCatalogError("");
       if (!openedSharedProduct.current) {
         openedSharedProduct.current = true;
-        const id = new URLSearchParams(window.location.search).get("product");
+        const id = /^\/products\/(\d+)\/?$/.exec(window.location.pathname)?.[1] ?? new URLSearchParams(window.location.search).get("product");
         const shared = data.products.find((product) => String(product.id) === id);
         if (shared) setSelected(shared);
         else if (id) setToast("This product is no longer available.");
@@ -125,18 +125,18 @@ export default function Home() {
   };
 
   const shareProduct = async (product: Product) => {
-    const url = new URL("/", window.location.origin);
-    url.searchParams.set("product", String(product.id));
+    const url = new URL(`/products/${product.id}`, "https://alphaqueenofficial.com");
+    const shareText = `${product.name}\n${url.href}`;
     try {
       if (navigator.share) {
-        try { await navigator.share({ title: product.name, url: url.href }); return; }
+        try { await navigator.share({ title: product.name, text: product.name, url: url.href }); return; }
         catch (error) { if (error instanceof DOMException && error.name === "AbortError") return; }
       }
-      await navigator.clipboard.writeText(url.href);
-      setToast("Product link copied");
+      await navigator.clipboard.writeText(shareText);
+      setToast("Product name and link copied");
       window.setTimeout(() => setToast(""), 2500);
     } catch {
-      window.prompt("Copy this product link", url.href);
+      window.prompt("Copy this product name and link", shareText);
     }
   };
 

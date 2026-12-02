@@ -1,6 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: "standalone",
+  htmlLimitedBots: /.*/,
   serverExternalPackages: ["mysql2"],
   experimental: { cpus: 1, webpackBuildWorker: false },
   async headers() {
