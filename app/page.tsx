@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { categories, isStorefrontCategory, productDiscountPercent, productUnitPrice, products, type Product } from "@/lib/catalog";
 
 const visibleCategories = categories.filter((item) => isStorefrontCategory(item.name));
@@ -72,6 +72,7 @@ export default function Home() {
   const [catalogState, setCatalogState] = useState<CatalogState[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState("");
+  const openedSharedProduct = useRef(false);
   const [storeProducts, setStoreProducts] = useState<Product[]>(() => products.filter((product) => isStorefrontCategory(product.category)));
   const selected = selection ? storeProducts.find((product) => product.id === selection.id) ?? null : null;
   const [reviewFile, setReviewFile] = useState<File | null>(null);
@@ -85,6 +86,13 @@ export default function Home() {
       setStoreProducts(data.products);
       setCatalogState(data.catalog);
       setCatalogError("");
+      if (!openedSharedProduct.current) {
+        openedSharedProduct.current = true;
+        const id = new URLSearchParams(window.location.search).get("product");
+        const shared = data.products.find((product) => String(product.id) === id);
+        if (shared) setSelected(shared);
+        else if (id) setToast("This product is no longer available.");
+      }
     } catch {
       setCatalogError("Live stock could not be loaded. Please retry.");
     } finally {
@@ -114,6 +122,22 @@ export default function Home() {
     setCart((items) => [...items, product.id]);
     setToast(`${product.name} added to your bag`);
     setTimeout(() => setToast(""), 2200);
+  };
+
+  const shareProduct = async (product: Product) => {
+    const url = new URL("/", window.location.origin);
+    url.searchParams.set("product", String(product.id));
+    try {
+      if (navigator.share) {
+        try { await navigator.share({ title: product.name, url: url.href }); return; }
+        catch (error) { if (error instanceof DOMException && error.name === "AbortError") return; }
+      }
+      await navigator.clipboard.writeText(url.href);
+      setToast("Product link copied");
+      window.setTimeout(() => setToast(""), 2500);
+    } catch {
+      window.prompt("Copy this product link", url.href);
+    }
   };
 
   const cartProducts = cart.map((id) => storeProducts.find((item) => item.id === id)!).filter(Boolean);
@@ -211,7 +235,7 @@ export default function Home() {
                 <ProductVisual product={product} state={catalogState.find((item) => item.productId === product.id)} />
                 <span className="quick-view">Quick view</span>
               </div>
-              {(() => { const state = catalogState.find((item) => item.productId === product.id); const stockFailed = !catalogLoading && Boolean(catalogError || !state); const inStock = Boolean(!catalogLoading && !catalogError && state && state.stock > 0); const stockText = catalogLoading ? "Checking stock…" : stockFailed ? "Stock check unavailable" : !inStock ? "Out of stock" : state && state.stock <= state.lowStockThreshold ? `Only ${state.stock} remaining` : `In stock · ${state?.stock ?? 0} available`; return <div className="product-info"><div className="rating"><span>{state?.reviewCount ? "★★★★★" : "☆☆☆☆☆"}</span> {state?.reviewCount ? `${state.rating} (${state.reviewCount})` : "No reviews yet"}</div><small>{product.category} · {product.size}</small><h3>{product.name}</h3><p>{product.subtitle}</p><p className="concern">For {product.concern}</p><div className="price"><ProductPrice product={product} /><span>incl. taxes</span></div><em className={`stock-note ${!inStock ? "stock-note--out" : state && state.stock <= state.lowStockThreshold ? "stock-note--low" : ""}`}>{stockText}</em><button disabled={catalogLoading || (!stockFailed && !inStock)} onClick={() => { if (stockFailed) { setCatalogLoading(true); void loadCatalog(); } else addToCart(product); }}>{stockFailed ? "Retry stock" : inStock ? "Add to cart" : catalogLoading ? "Checking…" : "Out of stock"} <span>{stockFailed ? "↻" : inStock ? "＋" : "×"}</span></button><button className="review-link" onClick={() => setSelected(product)}>★ Ratings, reviews & photos</button></div>; })()}
+              {(() => { const state = catalogState.find((item) => item.productId === product.id); const stockFailed = !catalogLoading && Boolean(catalogError || !state); const inStock = Boolean(!catalogLoading && !catalogError && state && state.stock > 0); const stockText = catalogLoading ? "Checking stock…" : stockFailed ? "Stock check unavailable" : !inStock ? "Out of stock" : state && state.stock <= state.lowStockThreshold ? `Only ${state.stock} remaining` : `In stock · ${state?.stock ?? 0} available`; return <div className="product-info"><div className="rating"><span>{state?.reviewCount ? "★★★★★" : "☆☆☆☆☆"}</span> {state?.reviewCount ? `${state.rating} (${state.reviewCount})` : "No reviews yet"}</div><small>{product.category} · {product.size}</small><h3>{product.name}</h3><p>{product.subtitle}</p><p className="concern">For {product.concern}</p><div className="price"><ProductPrice product={product} /><span>incl. taxes</span></div><em className={`stock-note ${!inStock ? "stock-note--out" : state && state.stock <= state.lowStockThreshold ? "stock-note--low" : ""}`}>{stockText}</em><button disabled={catalogLoading || (!stockFailed && !inStock)} onClick={() => { if (stockFailed) { setCatalogLoading(true); void loadCatalog(); } else addToCart(product); }}>{stockFailed ? "Retry stock" : inStock ? "Add to cart" : catalogLoading ? "Checking…" : "Out of stock"} <span>{stockFailed ? "↻" : inStock ? "＋" : "×"}</span></button><button className="review-link" onClick={() => setSelected(product)}>★ Ratings, reviews & photos</button><button type="button" className="review-link product-share" onClick={() => void shareProduct(product)}>↗ Share product</button></div>; })()}
             </article>
           ))}
         </div>

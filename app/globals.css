@@ -122,6 +122,7 @@ h1 em,h2 em { color:var(--terracotta); font-weight:700; font-style:normal; }
 .product-info>button:hover { background:#302b26; color:#fff; }
 .product-info>.review-link { width:auto; height:auto; min-height:0; margin-top:9px; padding:3px 0; border:0; border-bottom:1px solid #b9b0a5; background:none; color:#6f675d; display:inline-block; font-size:8px; letter-spacing:.5px; }
 .product-info>.review-link:hover { background:none; color:#a34f34; }
+.product-info>.product-share { margin-inline-start:12px; color:#236b4d; }
 .product-info>button:disabled,.modal-info>.primary:disabled { cursor:not-allowed; border-color:#b7b0a7; background:#e4dfd7; color:#8b847c; }
 .stock-note { display:block; margin-top:12px; color:#527044; font-size:8px; font-style:normal; font-weight:800; text-transform:uppercase; letter-spacing:.5px; }
 .stock-note--low { color:#ad572e; }.stock-note--out { color:#9a3f37; }
