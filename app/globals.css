@@ -163,6 +163,10 @@ h1 em,h2 em { color:var(--terracotta); font-weight:700; font-style:normal; }
 .promise-art { position:relative; background:#b8c0aa; display:grid; place-items:end center; overflow:hidden; }
 .arch { width:62%; height:82%; border-radius:180px 180px 0 0; background:#dce1d2; display:flex; align-items:center; justify-content:center; }
 .arch .product-visual { width:280px; height:430px; }
+.promise-gallery { width:min(84%, 420px); display:grid; gap:8px; }
+.promise-gallery>img { display:block; width:100%; aspect-ratio:1; object-fit:contain; min-height:0; }
+.promise-gallery-controls { display:flex; align-items:center; justify-content:center; gap:8px; font-size:12px; }
+.promise-gallery-controls button { width:40px; height:40px; border:1px solid var(--line); border-radius:50%; background:#fff; color:#254b39; cursor:pointer; }
 .promise-seal { position:absolute; right:10%; top:13%; width:105px; height:105px; display:grid; place-items:center; border:1px solid #5d684e; border-radius:50%; text-align:center; font:700 8px/1.6 var(--font-manrope); letter-spacing:1px; transform:rotate(7deg); }
 .promise-copy { padding:95px 10vw 70px 8vw; background:#fbf9f5; }
 .promise-copy h2 { margin:13px 0 22px; font:700 48px/1.05 var(--font-cormorant); letter-spacing:-1.8px; }
