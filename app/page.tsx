@@ -7,9 +7,11 @@ const visibleCategories = categories.filter((item) => isStorefrontCategory(item.
 
 function ProductPrice({ product }: { product: Product }) {
   const discount = productDiscountPercent(product.oldPrice, product.price);
-  return <div className="product-price-values"><b>₹{product.price}</b>
+  return <div className="product-price-values"><div className="product-price-current">
+    {discount > 0 && <strong className="product-discount-badge">-{discount}%</strong>}
+    <b>₹{product.price}</b>
+    </div>
     {product.oldPrice && product.oldPrice > product.price ? <del>MRP ₹{product.oldPrice}</del> : null}
-    {discount > 0 && <strong className="product-discount-badge">{discount}% OFF</strong>}
   </div>;
 }
 

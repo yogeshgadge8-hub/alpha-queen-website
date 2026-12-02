@@ -110,7 +110,9 @@ h1 em,h2 em { color:var(--terracotta); font-weight:700; font-style:normal; }
 .price { display:flex; align-items:center; gap:8px; }
 .price b { font-size:14px; }
 .price del { font-size:10px; color:#9b9288; }
-.product-price-values { display:flex; align-items:baseline; flex-wrap:wrap; gap:7px; }
+.product-price-values { display:grid; gap:3px; }
+.product-price-current { display:flex; align-items:baseline; flex-wrap:wrap; gap:6px; }
+.product-price-values b { font-size:20px; }
 .product-price-values del { font-size:12px; color:#655e56; }
 .product-discount-badge { color:#b12704; font-size:14px; font-weight:800; }
 .catalog-discount-preview { display:grid; align-content:center; gap:3px; }
