@@ -59,8 +59,11 @@ function ProductVisual({ product, large = false, state }: { product: Product; la
   );
 }
 
-function PromiseGallery({ product, state }: { product: Product; state?: CatalogState }) {
-  const images = state?.media.filter((media) => media.type === "image") ?? [];
+function PromiseGallery({ products, catalog }: { products: Product[]; catalog: CatalogState[] }) {
+  const images = products.flatMap((product) => {
+    const photo = catalog.find((entry) => entry.productId === product.id)?.media.find((media) => media.type === "image");
+    return photo ? [{ ...photo, alt: product.name }] : [];
+  });
   const [slide, setSlide] = useState(0);
   const [paused, setPaused] = useState(false);
   const [visible, setVisible] = useState(false);
@@ -81,13 +84,13 @@ function PromiseGallery({ product, state }: { product: Product; state?: CatalogS
     return () => window.clearTimeout(timer);
   }, [visible, paused, slide, count]);
 
-  if (!count) return <ProductVisual product={product} large />;
+  if (!count) return products[0] ? <ProductVisual product={products[0]} large /> : null;
   const image = images[active];
   const move = (offset: number) => {
     setSlide((current) => (current + count + offset) % count);
   };
   return <div className="promise-gallery" ref={frame}>
-    <img key={image.id} src={image.url} alt={image.alt || product.name} />
+    <img key={image.id} src={image.url} alt={image.alt} />
     {count > 1 && <div className="promise-gallery-controls" role="group" aria-label="Featured product photos">
       <button type="button" aria-label="Previous featured photo" onClick={() => move(-1)}>‹</button>
       <span>{active + 1} / {count}</span>
@@ -112,7 +115,6 @@ export default function Home() {
   const [catalogError, setCatalogError] = useState("");
   const openedSharedProduct = useRef(false);
   const [storeProducts, setStoreProducts] = useState<Product[]>(() => products.filter((product) => isStorefrontCategory(product.category)));
-  const promiseProduct = storeProducts.find((product) => product.id === 8) ?? storeProducts[0];
   const selected = selection ? storeProducts.find((product) => product.id === selection.id) ?? null : null;
   const [reviewFile, setReviewFile] = useState<File | null>(null);
   const [review, setReview] = useState({ orderId: "", mobile: "", customerName: "", rating: "5", title: "", text: "", mediaUrl: "" });
@@ -282,7 +284,7 @@ export default function Home() {
       </section>
 
       <section className="promise" id="story">
-        <div className="promise-art"><div className="promise-photo-frame">{promiseProduct && <PromiseGallery key={promiseProduct.id} product={promiseProduct} state={catalogState.find((item) => item.productId === promiseProduct.id)} />}</div><span className="promise-seal">MADE WITH CARE<br />✦<br />FOR EVERY BODY</span></div>
+        <div className="promise-art"><div className="promise-photo-frame"><PromiseGallery products={storeProducts} catalog={catalogState} /></div><span className="promise-seal">MADE WITH CARE<br />✦<br />FOR EVERY BODY</span></div>
         <div className="promise-copy"><span className="kicker">THE ALPHA QUEEN PROMISE</span><h2>Simple shopping.<br /><em>Confident beauty.</em></h2><p>One focused cosmetics destination with clear ingredients, sizes, prices and prepaid checkout. Final claims and product details will be added only after each formula is approved.</p><ul><li><span>01</span><div><b>Transparent product pages</b><small>Ingredients, usage and warnings presented clearly.</small></div></li><li><span>02</span><div><b>Secure prepaid orders</b><small>Payment confirmation and order tracking in one place.</small></div></li><li><span>03</span><div><b>Made for Indian customers</b><small>Mobile-first shopping and WhatsApp support planned.</small></div></li></ul><button className="text-button" onClick={() => scrollToShop()}>Explore products →</button></div>
       </section>
 
