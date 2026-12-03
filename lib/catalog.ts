@@ -1,5 +1,8 @@
 export type Product = {
   id: number;
+  slug?: string;
+  seoTitle?: string;
+  seoDescription?: string;
   name: string;
   category: string;
   subtitle: string;
@@ -18,6 +21,19 @@ export type Product = {
   precautions?: string;
   active?: boolean;
 };
+
+export function normalizeProductSlug(value: string) {
+  return value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 90).replace(/^-+|-+$/g, "");
+}
+
+export function productPath(product: Pick<Product, "id" | "name" | "slug">) {
+  const slug = normalizeProductSlug(product.slug || product.name.split(/[|–]/)[0]) || "product";
+  return `/products/${slug}-${product.id}`;
+}
+
+export function productIdFromSegment(segment: string) {
+  return /^(?:[a-z0-9]+(?:-[a-z0-9]+)*-)?([1-9]\d*)$/.exec(segment)?.[1] ?? null;
+}
 
 export function productDiscountPercent(mrp: number | undefined, price: number) {
   if (!mrp || price <= 0 || mrp <= price) return 0;

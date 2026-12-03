@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { productCategoryNames, productDiscountPercent, type Product } from "@/lib/catalog";
+import { productCategoryNames, productDiscountPercent, productPath, type Product } from "@/lib/catalog";
 
 type Media = { id: number; type: "image" | "video"; url: string; alt: string };
 type CatalogState = { productId: number; stock: number; lowStockThreshold: number; rating: number; reviewCount: number; media: Media[] };
@@ -23,6 +23,10 @@ function ProductFields({ value, onChange }: { value: Omit<AdminProduct, "rating"
   return <div className="product-editor-grid">
     <label><span>Product name *</span><input maxLength={180} value={value.name} onChange={(e) => onChange({ name: e.target.value })} /></label>
     <label><span>Category *</span><input list="catalog-category-options" value={value.category} onChange={(e) => onChange({ category: e.target.value })} placeholder="Choose or type category" /></label>
+    <label><span>Product URL slug</span><input maxLength={90} value={value.slug ?? ""} onChange={(e) => onChange({ slug: e.target.value })} placeholder="vitamin-c-face-wash" /></label>
+    <label><span>SEO title</span><input maxLength={70} value={value.seoTitle ?? ""} onChange={(e) => onChange({ seoTitle: e.target.value })} placeholder="Defaults to the product name" /></label>
+    <label className="wide"><span>SEO description</span><textarea maxLength={160} rows={2} value={value.seoDescription ?? ""} onChange={(e) => onChange({ seoDescription: e.target.value })} placeholder="Short description for search and link previews" /></label>
+    {value.id > 0 && <small className="wide">URL preview: {productPath(value)}</small>}
     <label className="wide"><span>Ingredients / combo contents</span><input value={value.subtitle} onChange={(e) => onChange({ subtitle: e.target.value })} /></label>
     <label className="wide"><span>Product description</span><textarea rows={3} maxLength={2000} value={value.description ?? ""} onChange={(e) => onChange({ description: e.target.value })} /></label>
     <label className="wide"><span>How to use</span><textarea rows={2} maxLength={1000} value={value.directions ?? ""} onChange={(e) => onChange({ directions: e.target.value })} /></label>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { categories, isStorefrontCategory, productDiscountPercent, productUnitPrice, products, type Product } from "@/lib/catalog";
+import { categories, isStorefrontCategory, productDiscountPercent, productIdFromSegment, productPath, productUnitPrice, products, type Product } from "@/lib/catalog";
 
 const visibleCategories = categories.filter((item) => isStorefrontCategory(item.name));
 
@@ -129,7 +129,8 @@ export default function Home() {
       setCatalogError("");
       if (!openedSharedProduct.current) {
         openedSharedProduct.current = true;
-        const id = /^\/products\/(\d+)\/?$/.exec(window.location.pathname)?.[1] ?? new URLSearchParams(window.location.search).get("product");
+        const segment = /^\/products\/([^/]+)\/?$/.exec(window.location.pathname)?.[1];
+        const id = (segment ? productIdFromSegment(segment) : null) ?? new URLSearchParams(window.location.search).get("product");
         const shared = data.products.find((product) => String(product.id) === id);
         if (shared) setSelected(shared);
         else if (id) setToast("This product is no longer available.");
@@ -166,7 +167,7 @@ export default function Home() {
   };
 
   const shareProduct = async (product: Product) => {
-    const url = new URL(`/products/${product.id}`, "https://alphaqueenofficial.com");
+    const url = new URL(productPath(product), "https://alphaqueenofficial.com");
     const shareText = `${product.name}\n${url.href}`;
     try {
       if (navigator.share) {

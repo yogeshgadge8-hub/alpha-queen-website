@@ -119,7 +119,7 @@ async function initializeSchema() {
 
   try { await db.query("ALTER TABLE store_products ADD COLUMN purchase_cost DECIMAL(10,2) UNSIGNED NOT NULL DEFAULT 0 AFTER price"); }
   catch (error) { if ((error as { code?: string }).code !== "ER_DUP_FIELDNAME") throw error; }
-  for (const definition of ["description TEXT NULL", "directions TEXT NULL", "precautions TEXT NULL"]) {
+  for (const definition of ["description TEXT NULL", "directions TEXT NULL", "precautions TEXT NULL", "slug VARCHAR(90) NOT NULL DEFAULT ''", "seo_title VARCHAR(70) NOT NULL DEFAULT ''", "seo_description VARCHAR(160) NOT NULL DEFAULT ''"]) {
     try { await db.query(`ALTER TABLE store_products ADD COLUMN ${definition}`); }
     catch (error) { if ((error as { code?: string }).code !== "ER_DUP_FIELDNAME") throw error; }
   }

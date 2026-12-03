@@ -1,6 +1,11 @@
 import type { MetadataRoute } from "next";
+import { listProducts } from "@/db/catalog-state";
+import { productPath } from "@/lib/catalog";
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export const dynamic = "force-dynamic";
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const products = await listProducts().catch(() => []);
   return [
     {
       url: "https://alphaqueenofficial.com/",
@@ -14,5 +19,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: "monthly",
       priority: 0.4,
     },
+    ...products.map((product) => ({ url: `https://alphaqueenofficial.com${productPath(product)}` })),
   ];
 }

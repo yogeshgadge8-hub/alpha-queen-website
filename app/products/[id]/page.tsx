@@ -2,13 +2,15 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { publicCatalogSnapshot } from "@/db/catalog-state";
+import { productIdFromSegment, productPath } from "@/lib/catalog";
 import Home from "../../page";
 
 type Props = { params: Promise<{ id: string }> };
 const site = new URL("https://alphaqueenofficial.com");
 
-const getProduct = cache(async (id: string) => {
-  if (!/^[1-9]\d*$/.test(id)) notFound();
+const getProduct = cache(async (segment: string) => {
+  const id = productIdFromSegment(segment);
+  if (!id) notFound();
   const { products, catalog } = await publicCatalogSnapshot();
   const product = products.find((item) => String(item.id) === id);
   if (!product) notFound();
@@ -19,15 +21,16 @@ const getProduct = cache(async (id: string) => {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
   const { product, photo } = await getProduct(id);
-  const url = new URL(`/products/${id}`, site);
-  const description = `${product.category} · ${product.size} · ₹${product.price}. ${product.subtitle}`;
+  const url = new URL(productPath(product), site);
+  const title = product.seoTitle || product.name;
+  const description = product.seoDescription || `${product.category} · ${product.size} · ₹${product.price}. ${product.subtitle}`;
   const image = new URL(photo?.url || "/og.png", site);
   return {
-    title: product.name,
+    title,
     description,
     alternates: { canonical: url },
-    openGraph: { type: "website", siteName: "Alpha Queen Cosmetics", url, title: product.name, description, images: [{ url: image, alt: product.name }] },
-    twitter: { card: "summary_large_image", title: product.name, description, images: [image] },
+    openGraph: { type: "website", siteName: "Alpha Queen Cosmetics", url, title, description, images: [{ url: image, alt: product.name }] },
+    twitter: { card: "summary_large_image", title, description, images: [image] },
   };
 }
 
