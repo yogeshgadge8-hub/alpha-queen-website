@@ -4,7 +4,7 @@ export default function robots(): MetadataRoute.Robots {
   return {
     rules: {
       userAgent: "*",
-      allow: "/",
+      allow: ["/", "/api/catalog$", "/api/media/"],
       disallow: ["/admin/", "/api/", "/checkout/", "/profit-calculator/"],
     },
     sitemap: "https://alphaqueenofficial.com/sitemap.xml",

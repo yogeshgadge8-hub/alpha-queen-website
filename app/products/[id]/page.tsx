@@ -14,16 +14,27 @@ const getProduct = cache(async (segment: string) => {
   const { products, catalog } = await publicCatalogSnapshot();
   const product = products.find((item) => String(item.id) === id);
   if (!product) notFound();
-  const photo = catalog.find((item) => item.productId === product.id)?.media.find((media) => media.type === "image");
-  return { product, photo };
+  const inventory = catalog.find((item) => item.productId === product.id);
+  const photo = inventory?.media.find((media) => media.type === "image");
+  return { product, photo, inventory };
 });
+
+const searchCopy: { match: RegExp; title: string; description: string }[] = [
+  { match: /vitamin c face wash/i, title: "Vitamin C Face Wash, 100 ml | Alpha Queen", description: "Shop Alpha Queen Vitamin C Face Wash with orange, amla, lemon, papaya and pomegranate. A 100 ml daily cleanser for men and women." },
+  { match: /premium hair oil/i, title: "Herbal Hair Oil for Hair & Scalp Care, 110 ml | Alpha Queen", description: "Shop Alpha Queen Herbal Premium Hair Oil, 110 ml. Made with 25 ingredients including bhringraj, amla and brahmi for regular hair and scalp care." },
+  { match: /moisturizing lotion with aloe vera/i, title: "Moisturizing Lotion for Dry Skin, 100 ml | Alpha Queen", description: "Shop Alpha Queen moisturizing lotion with aloe vera, cucumber and natural oils. A 100 ml lotion for daily care of dry skin." },
+  { match: /skin up face serum/i, title: "Skin Up Face Serum, 30 ml | Alpha Queen", description: "Shop Alpha Queen Skin Up Face Serum with orange, lemon, amla and saffron. A 30 ml serum for your daily skincare routine." },
+  { match: /de pigment face serum/i, title: "De Pigment Face Serum for Uneven Skin Tone | Alpha Queen", description: "Shop Alpha Queen De Pigment Face Serum, 30 ml, with lotus, neroli and licorice extracts for the appearance of dark spots and uneven skin tone." },
+  { match: /multani mitti.*soap/i, title: "Multani Mitti Soap, Pack of 3 × 100 g | Alpha Queen", description: "Shop Alpha Queen handmade Multani Mitti soap with aloe vera, neem, tea tree and turmeric. Three 100 g bars for daily cleansing." },
+];
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
   const { product, photo } = await getProduct(id);
   const url = new URL(productPath(product), site);
-  const title = product.seoTitle || product.name;
-  const description = product.seoDescription || `${product.category} · ${product.size} · ₹${product.price}. ${product.subtitle}`;
+  const copy = searchCopy.find((item) => item.match.test(product.name));
+  const title = product.seoTitle || copy?.title || product.name;
+  const description = product.seoDescription || copy?.description || `${product.category} · ${product.size} · ₹${product.price}. ${product.subtitle}`;
   const original = new URL(photo?.url || "/og.png", site);
   const image = original.origin === site.origin && original.pathname.startsWith("/api/media/")
     ? new URL(`/_next/image?${new URLSearchParams({ url: original.pathname, w: "640", q: "75" })}`, site)
@@ -39,6 +50,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function ProductSharePage({ params }: Props) {
-  await getProduct((await params).id);
-  return <Home />;
+  const { product, photo, inventory } = await getProduct((await params).id);
+  const url = new URL(productPath(product), site).href;
+  const structuredData = photo && inventory && product.price > 0 ? {
+    "@context": "https://schema.org", "@type": "Product", name: product.name,
+    image: new URL(photo.url, site).href, description: product.description || product.subtitle,
+    brand: { "@type": "Brand", name: "Alpha Queen" },
+    offers: { "@type": "Offer", url, priceCurrency: "INR", price: product.price,
+      availability: inventory.stock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock" },
+  } : null;
+  return <>{structuredData && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }} />}<Home /></>;
 }
