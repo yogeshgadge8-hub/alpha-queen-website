@@ -31,6 +31,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title,
     description,
+    keywords: product.seoKeywords?.split(",").map((keyword) => keyword.trim()).filter(Boolean),
     alternates: { canonical: url },
     openGraph: { type: "website", siteName: "Alpha Queen Cosmetics", url, title, description, images: [{ url: image, alt: product.name }] },
     twitter: { card: "summary_large_image", title, description, images: [image] },

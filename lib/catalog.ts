@@ -3,6 +3,7 @@ export type Product = {
   slug?: string;
   seoTitle?: string;
   seoDescription?: string;
+  seoKeywords?: string;
   name: string;
   category: string;
   subtitle: string;
