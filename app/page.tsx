@@ -102,6 +102,7 @@ function PromiseGallery({ products, catalog }: { products: Product[]; catalog: C
 
 export default function Home() {
   const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
   const [category, setCategory] = useState("All");
   const [cart, setCart] = useState<number[]>([]);
   const [liked, setLiked] = useState<number[]>([]);
@@ -164,10 +165,14 @@ export default function Home() {
     return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
   }, [loadCatalog]);
 
-  const filtered = useMemo(() => storeProducts.filter((product) => {
-    const matchesQuery = `${product.name} ${product.category} ${product.subtitle} ${product.concern}`.toLowerCase().includes(query.toLowerCase());
-    return matchesQuery && (category === "All" || product.category === category);
-  }), [storeProducts, query, category]);
+  const searchResults = useMemo(() => {
+    const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return storeProducts.filter((product) => {
+      const text = [product.name, product.category, product.subtitle, product.concern, product.seoKeywords].join(" ").toLowerCase();
+      return tokens.every((token) => text.includes(token));
+    });
+  }, [storeProducts, query]);
+  const filtered = searchResults.filter((product) => query.trim() || category === "All" || product.category === category);
   const storeCategories = useMemo(() => ["All", ...Array.from(new Set([...visibleCategories.map((item) => item.name), ...storeProducts.map((product) => product.category).filter(Boolean)]))], [storeProducts]);
   const featuredReviews = useMemo(() => catalogState.flatMap((state) => state.reviews.map((item) => ({ ...item, product: storeProducts.find((product) => product.id === state.productId)?.name ?? "Alpha Queen product" }))).slice(0, 3), [catalogState, storeProducts]);
 
@@ -236,11 +241,17 @@ export default function Home() {
         <button className="menu-button" aria-label="Open menu" onClick={() => setMenuOpen(!menuOpen)}>☰</button>
         <button className="logo" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} aria-label="Alpha Queen home"><img src="/images/alpha-queen-logo-header.png" alt="Alpha Queen" /></button>
         <div className="store-location"><span>⌖</span><div><small>DELIVERING ACROSS</small><b>India</b></div></div>
-        <div className="search-wrap">
+        <form className="search-wrap" role="search" onSubmit={(event) => { event.preventDefault(); setSearchOpen(false); scrollToShop(); }} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setSearchOpen(false); }}>
           <span>⌕</span>
-          <input aria-label="Search products" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search Alpha Queen products, ingredients or skin concern…" />
-          {query && <button aria-label="Clear search" onClick={() => setQuery("")}>×</button>}
-        </div>
+          <input aria-label="Search products" value={query} onFocus={() => setSearchOpen(true)} onKeyDown={(event) => { if (event.key === "Escape") setSearchOpen(false); }} onChange={(event) => { setQuery(event.target.value); setCategory("All"); setSearchOpen(true); }} placeholder="Search Alpha Queen products, ingredients or skin concern…" />
+          {query && <button type="button" aria-label="Clear search" onClick={() => setQuery("")}>×</button>}
+          {searchOpen && query.trim() && <div className="search-results" aria-label="Product search results">
+            {catalogLoading ? <p>Looking up products…</p> : catalogError ? <p>Products could not be loaded. Please try again.</p> : searchResults.length ? <>
+              {searchResults.slice(0, 5).map((product) => <button key={product.id} type="button" onClick={() => { setSearchOpen(false); openProduct(product); }}>{product.name}</button>)}
+              <button type="submit">See all results ({searchResults.length}) →</button>
+            </> : <p>No products found.</p>}
+          </div>}
+        </form>
         <nav className={menuOpen ? "nav nav--open" : "nav"}>
           <button onClick={() => scrollToShop("All")}>All products ›</button>
           <a href="#launch" onClick={() => setMenuOpen(false)}>Offers ›</a>
