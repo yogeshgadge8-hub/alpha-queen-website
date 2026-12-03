@@ -24,7 +24,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const url = new URL(productPath(product), site);
   const title = product.seoTitle || product.name;
   const description = product.seoDescription || `${product.category} · ${product.size} · ₹${product.price}. ${product.subtitle}`;
-  const image = new URL(photo?.url || "/og.png", site);
+  const original = new URL(photo?.url || "/og.png", site);
+  const image = original.origin === site.origin && original.pathname.startsWith("/api/media/")
+    ? new URL(`/_next/image?${new URLSearchParams({ url: original.pathname, w: "640", q: "75" })}`, site)
+    : original;
   return {
     title,
     description,
