@@ -808,7 +808,11 @@ footer a, footer p { font-size:9px; color:#bdb6ab; }
 .storefront .product-card { overflow:hidden; border:1px solid #dce7e1; border-radius:18px; background:#fff; box-shadow:0 5px 18px rgba(35,107,77,.06); }
 .storefront .product-image,.storefront .product-card:nth-child(3n+2) .product-image,.storefront .product-card:nth-child(3n+3) .product-image { background:#f4f8f5; }
 .storefront .product-visual { height:250px; }
-.storefront .product-info { padding:17px; }
+.storefront .product-card { display:flex; flex-direction:column; }
+.storefront .product-image { flex-shrink:0; }
+.storefront .product-info { padding:17px; display:flex; flex-direction:column; flex:1; }
+.storefront .product-info .price { margin-top:auto; }
+.storefront .product-info .product-price-values { min-height:44px; align-content:start; }
 .storefront .product-info h3 { color:#253a30; font-size:16px; }
 .storefront .product-info>button:not(.review-link) { border:0; border-radius:9px; background:#236b4d; color:#fff; }
 .storefront .product-info>button:not(.review-link):hover { background:#174f38; }
