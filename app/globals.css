@@ -775,10 +775,10 @@ footer a, footer p { font-size:9px; color:#bdb6ab; }
 /* Cowberry-inspired Alpha Queen storefront */
 .storefront { min-height:100vh; background:#f4f8f5; }
 .storefront .announcement { min-height:28px; overflow:hidden; justify-content:space-around; gap:45px; background:#236b4d; color:#fff; white-space:nowrap; font-size:8px; letter-spacing:.35px; }
-.storefront .announcement.aq-ticker { gap:8px; padding:0 10px 0 0; align-items:center; background:#19385d; font-size:10px; letter-spacing:.07em; text-transform:uppercase; }
+.storefront .announcement.aq-ticker { gap:8px; padding:0 10px 0 0; align-items:center; background:linear-gradient(90deg,#3a084e,#55105f,#3a084e); font-size:12px; letter-spacing:.055em; text-transform:uppercase; }
 .aq-ticker-window { overflow:hidden; flex:1; min-width:0; }
 .aq-ticker-track { display:flex; width:max-content; animation:aq-ticker-scroll 35s linear infinite; }
-.aq-ticker-track ul { display:flex; align-items:center; gap:32px; list-style:none; margin:0; padding:7px 32px 7px 0; }
+.aq-ticker-track ul { display:flex; align-items:center; gap:32px; list-style:none; margin:0; padding:8px 32px 8px 0; }
 .aq-ticker>button { border:0; background:transparent; color:inherit; cursor:pointer; min-width:30px; min-height:30px; }
 .aq-ticker[data-paused=true] .aq-ticker-track,.aq-ticker:hover .aq-ticker-track,.aq-ticker:focus-within .aq-ticker-track { animation-play-state:paused; }
 @keyframes aq-ticker-scroll { to { transform:translateX(-50%); } }
