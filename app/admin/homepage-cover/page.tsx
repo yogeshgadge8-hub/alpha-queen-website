@@ -8,12 +8,12 @@ export const metadata = { title: "Homepage cover | Alpha Queen Admin", robots: {
 export default async function HomepageCover({ searchParams }: { searchParams: Promise<{ result?: string }> }) {
   await requireAdmin("/admin/homepage-cover");
   const [{ products, catalog }, cover, query] = await Promise.all([publicCatalogSnapshot(), getHomepageCover(), searchParams]);
-  const presets = [2, 8, 9, 10].map((id) => catalog.find((entry) => entry.productId === id)?.media.find((photo) => photo.type === "image")?.id ?? null);
-  const fields = ["Slide 1 photo", "Slide 2 photo", "Slide 2 second photo (optional)", "Slide 3 photo"];
+  const presets = [2, 8, 10, null].map((id) => catalog.find((entry) => entry.productId === id)?.media.find((photo) => photo.type === "image")?.id ?? null);
+  const fields = ["Cover photo 1", "Cover photo 2 (optional)", "Cover photo 3 (optional)", "Cover photo 4 (optional)"];
   return <main className="admin-auth-page"><section className="admin-auth-card">
     <a className="orders-logo" href="/admin/catalog">ALPHA QUEEN<span>catalog</span></a>
     <h1>Homepage cover</h1>
-    <p>Choose any uploaded product photo. The slide links to that product. Upload new photos in the catalog before selecting them here.</p>
+    <p>Choose photos for the wide homepage cover. For a single landscape image, select only one photo. Each photo links to its product. Upload new photos in the catalog before selecting them here.</p>
     {query.result === "saved" && <p role="status">Homepage cover saved.</p>}
     {query.result === "error" && <p role="alert">Could not save. Choose at least one available product photo and retry.</p>}
     <form action="/api/admin/homepage-cover" method="post">
