@@ -862,6 +862,8 @@ footer a, footer p { font-size:9px; color:#bdb6ab; }
 .storefront .category-icon { width:82px; height:82px; flex:none; background:var(--card); border:6px solid rgba(255,255,255,.8); box-shadow:0 4px 12px rgba(35,107,77,.09); color:#236b4d; font-size:27px; }
 .storefront .category-icon--photo { overflow:hidden; }
 .storefront .category-icon--photo img { display:block; width:100%; height:100%; object-fit:contain; }
+.storefront .category-icon--illustrated { background:radial-gradient(circle at 34% 25%,#fff8e5,var(--card) 75%); }
+.storefront .category-icon--illustrated svg { filter:drop-shadow(0 2px 2px #32261725); }
 .storefront .category-card div { gap:2px; }
 .storefront .category-card b { color:#254236; font-size:11px; line-height:1.2; }
 .storefront .category-card small { display:none; }

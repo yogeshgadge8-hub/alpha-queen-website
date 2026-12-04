@@ -372,13 +372,21 @@ export default function Storefront({ detail }: { detail?: { product: Product; in
         <div className="section-heading"><div><span className="kicker">SHOP BY CATEGORY</span><h2>Categories</h2></div><button onClick={() => scrollToShop()}>View all products →</button></div>
         <div className="category-grid">
           {visibleCategories.map((item) => {
-            const colorOnly = item.name === "Combo Offers" || item.name === "Gift Sets";
-            const photo = colorOnly ? undefined : storeProducts.filter((product) => product.category === item.name)
+            const illustrated = item.name === "Combo Offers" || item.name === "Gift Sets";
+            const photo = illustrated ? undefined : storeProducts.filter((product) => product.category === item.name)
               .map((product) => catalogState.find((row) => row.productId === product.id)?.media.find((media) => media.type === "image"))
               .find(Boolean);
             return <button key={item.name} className="category-card" style={{ "--card": item.color } as React.CSSProperties} onClick={() => scrollToShop(item.name)}>
-              <span className={`category-icon ${photo ? "category-icon--photo" : ""} ${colorOnly ? "category-icon--color-only" : ""}`} aria-hidden="true">
-                {colorOnly ? null : photo ? <img src={photo.url} alt="" width="70" height="70" loading="lazy" /> :
+              <span className={`category-icon ${photo ? "category-icon--photo" : ""} ${illustrated ? "category-icon--illustrated" : ""}`} aria-hidden="true">
+                {item.name === "Combo Offers" ? <svg viewBox="0 0 40 40" width="40" height="40" fill="none" stroke="#60350f" strokeWidth="1.5" strokeLinejoin="round">
+                  <path fill="#f6ba54" d="m4 13 10-6 10 6-10 6z"/><path fill="#ffd783" d="M4 13v12l10 6V19z"/><path fill="#df8640" d="m14 19 10-6v12l-10 6z"/>
+                  <path fill="#83cdb0" d="m22 20 7-4 7 4-7 4z"/><path fill="#a6e3c9" d="M22 20v9l7 4v-9z"/><path fill="#4aa481" d="m29 24 7-4v9l-7 4z"/>
+                  <path d="M30 6v6m-3-3h6" stroke="#b65e14" strokeLinecap="round"/>
+                </svg> : item.name === "Gift Sets" ? <svg viewBox="0 0 40 40" width="40" height="40" fill="none" stroke="#62255a" strokeWidth="1.5" strokeLinejoin="round">
+                  <path fill="#c26ca4" d="M8 19h24v14H8z"/><path fill="#ecabd0" d="M6 14h28v6H6z"/><path fill="#ffdc88" d="M17 14h6v19h-6z"/>
+                  <path fill="#e687ba" d="M20 14C10 15 8 6 13 6c3 0 6 4 7 8Zm0 0c10 1 12-8 7-8-3 0-6 4-7 8Z"/>
+                  <path d="M34 6v5m-2.5-2.5h5" stroke="#9f4b88" strokeLinecap="round"/>
+                </svg> : photo ? <img src={photo.url} alt="" width="70" height="70" loading="lazy" /> :
                   <svg viewBox="0 0 32 32" width="34" height="34" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
                     {item.name === "Herbal Soap" ? <><rect x="5" y="13" width="22" height="13" rx="5"/><path d="M10 19h12M22 6v4m-2-2h4M12 5v3m-1.5-1.5h3"/></> :
                       <path d="M13 5h6v5h-6zM11 12l2-2h6l2 2v14H11zM13 18h6m-6 4h6M24 6v5m-2.5-2.5h5"/>}
