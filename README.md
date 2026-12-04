@@ -16,6 +16,13 @@ the server environment. Use `RAZORPAY_MODE=test` with test keys and a
 separate test database because successful test payments update orders and stock.
 For production, use `RAZORPAY_MODE=live` with activated live credentials.
 
+For IP-allowlisted live keys, set `RAZORPAY_RELAY_ORIGIN` to a dedicated HTTPS
+hostname on the approved VPS and `RAZORPAY_RELAY_TOKEN` to a randomly generated
+32-byte lowercase hex token. Run `worker/razorpay-relay.mjs` with the same
+token as a separate unprivileged service. Its listener is loopback-only;
+publish it through a dedicated TLS virtual host, without logging request headers.
+Do not place Razorpay credentials in the relay environment or source control.
+
 Set Razorpay to automatic capture. In the corresponding Dashboard mode,
 subscribe to `payment.captured` at
 `https://alphaqueenofficial.com/api/payments/razorpay/webhook` for production

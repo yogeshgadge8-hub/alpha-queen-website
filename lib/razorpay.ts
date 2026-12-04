@@ -31,14 +31,29 @@ export type RazorpayOrder = { id: string; amount: number; currency: string };
 export async function razorpayRequest<T>(path: string, body?: object): Promise<T> {
   const config = razorpayConfig();
   if (!config) throw new Error("Online payments are not available yet");
-  const response = await fetch(`https://api.razorpay.com/v1/${path}`, {
+  const relay = process.env.RAZORPAY_RELAY_ORIGIN?.trim();
+  const relayToken = process.env.RAZORPAY_RELAY_TOKEN?.trim();
+  let origin = "https://api.razorpay.com";
+  if (relay || relayToken) {
+    const target = new URL(relay ?? "");
+    if (target.protocol !== "https:" || target.username || target.password ||
+        target.pathname !== "/" || target.search || target.hash || !relayToken ||
+        !/^[a-f0-9]{64}$/.test(relayToken)) throw new Error("Invalid payment relay settings");
+    origin = target.origin;
+  }
+  if (body ? path !== "orders" : !/^payments\/pay_[a-zA-Z0-9]+$/.test(path)) {
+    throw new Error("Unsupported payment operation");
+  }
+  const response = await fetch(`${origin}/v1/${path}`, {
     method: body ? "POST" : "GET",
     headers: {
       authorization: `Basic ${Buffer.from(`${config.keyId}:${config.keySecret}`).toString("base64")}`,
       "content-type": "application/json",
+      ...(relayToken ? { "x-aq-relay-token": relayToken } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
     cache: "no-store",
+    redirect: "error",
     signal: AbortSignal.timeout(12_000),
   });
   if (!response.ok) throw new Error("Razorpay could not process this request");
