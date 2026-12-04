@@ -85,7 +85,7 @@ function combinedItems(items: OrderItem[]) {
   return [...counts.values()].sort((a, b) => Number(a.id) - Number(b.id));
 }
 
-export async function createOrder(input: OrderInput, createGatewayOrder?: (id: string, total: number) => Promise<string>, checkoutId?: string): Promise<OrderRecord> {
+export async function createOrder(input: OrderInput, createGatewayOrder?: (id: string, total: number) => Promise<string>, checkoutId?: string, browserHash?: string): Promise<OrderRecord> {
   await ensureSchema();
   if (input.source === "website" || createGatewayOrder) {
     for (const item of input.items) {
@@ -110,6 +110,9 @@ export async function createOrder(input: OrderInput, createGatewayOrder?: (id: s
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [id, input.source, initialStatus, input.customerName, input.mobile, input.addressLine1, input.addressLine2 ?? "", input.landmark ?? "", input.pincode, input.city, input.state, JSON.stringify(input.items), subtotal, shipping, total, input.paymentStatus ?? "pending", input.note ?? "", createdAt]);
     if (gatewayOrderId) await connection.execute("INSERT INTO razorpay_orders (order_id, gateway_order_id) VALUES (?, ?)", [id, gatewayOrderId]);
+    if (gatewayOrderId && browserHash) await connection.execute(
+      "INSERT INTO order_view_access (order_id, browser_hash) VALUES (?, ?)", [id, browserHash],
+    );
     if (gatewayOrderId && input.customerEmail) await connection.execute(
       "INSERT INTO order_confirmation_mail (order_id, recipient, updated_at) VALUES (?, ?, ?)",
       [id, input.customerEmail, createdAt],
@@ -126,9 +129,12 @@ export async function createOrder(input: OrderInput, createGatewayOrder?: (id: s
 
 export async function listOrders(): Promise<OrderRecord[]> {
   await ensureSchema();
-  const [rows] = await database().query<OrderRow[]>("SELECT * FROM orders ORDER BY created_at DESC LIMIT 500");
+  const [rows] = await database().query<(OrderRow & { customer_email: string | null })[]>(
+    "SELECT o.*, m.recipient AS customer_email FROM orders o LEFT JOIN order_confirmation_mail m ON m.order_id = o.id ORDER BY o.created_at DESC LIMIT 500",
+  );
   return rows.map((row) => ({
     id: row.id, source: row.source, status: row.status, customerName: row.customer_name, mobile: row.mobile,
+    customerEmail: row.customer_email ?? undefined,
     addressLine1: row.address_line1, addressLine2: row.address_line2, landmark: row.landmark, pincode: row.pincode,
     city: row.city, state: row.state, items: JSON.parse(row.items_json) as OrderItem[], subtotal: Number(row.subtotal),
     shipping: Number(row.shipping), total: Number(row.total), paymentStatus: row.payment_status === "paid" ? "paid" : "pending",

@@ -63,6 +63,12 @@ async function initializeSchema() {
     payment_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL UNIQUE
   ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
 
+  await db.query(`CREATE TABLE IF NOT EXISTS order_view_access (
+    order_id VARCHAR(40) PRIMARY KEY,
+    browser_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    INDEX idx_order_view_browser (browser_hash)
+  ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
+
   await db.query(`CREATE TABLE IF NOT EXISTS order_confirmation_mail (
     order_id VARCHAR(40) PRIMARY KEY,
     recipient VARCHAR(254) NOT NULL,

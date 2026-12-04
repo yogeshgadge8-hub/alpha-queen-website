@@ -2,6 +2,8 @@ import { confirmOrderPayment, createOrder, deleteOrder, listOrders, storedChecko
 import { currentAdmin } from "@/db/admin-auth";
 import { razorpayConfig, razorpayRequest, type RazorpayOrder } from "@/lib/razorpay";
 import { readCart } from "@/lib/whatsapp-cart";
+import { createOrderBrowserToken, orderBrowserHash, orderBrowserToken, setOrderBrowserCookie } from "@/lib/order-view";
+import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
@@ -52,6 +54,7 @@ export async function POST(request: Request) {
     };
     const existing = await resume();
     if (existing) return existing;
+    if (!input.customerEmail) return Response.json({ error: "Enter your email address for this order." }, { status: 400 });
     let gatewayOrder!: RazorpayOrder;
     const createGatewayOrder = async (id: string, total: number) => {
       if (body.expectedTotal !== total) throw new Error("Your cart total changed. Refresh checkout before paying.");
@@ -64,8 +67,11 @@ export async function POST(request: Request) {
       return gatewayOrder.id;
     };
     try {
-      const order = await createOrder({ ...input, source: cart?.source ?? "website", note: "" }, createGatewayOrder, cart?.orderId);
-      return Response.json({ order: { id: order.id }, checkout: { key: config.keyId, ...gatewayOrder } }, { status: 201 });
+      const token = await orderBrowserToken() ?? createOrderBrowserToken();
+      const order = await createOrder({ ...input, source: cart?.source ?? "website", note: "" }, createGatewayOrder, cart?.orderId, orderBrowserHash(token));
+      const response = NextResponse.json({ order: { id: order.id }, checkout: { key: config.keyId, ...gatewayOrder } }, { status: 201 });
+      setOrderBrowserCookie(response, token);
+      return response;
     } catch (error) {
       if ((error as { code?: string }).code === "ER_DUP_ENTRY") {
         const concurrent = await resume();
