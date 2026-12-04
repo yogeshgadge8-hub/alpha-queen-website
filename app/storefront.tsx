@@ -4,6 +4,26 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { categories, isStorefrontCategory, productDiscountPercent, productIdFromSegment, productPath, productUnitPrice, products, type Product } from "@/lib/catalog";
 
 const visibleCategories = categories.filter((item) => isStorefrontCategory(item.name));
+const announcementMessages = ["Prepaid orders only", "Launch offer: QUEEN15", "Free shipping on all orders", "Secure checkout"];
+
+function AnnouncementTicker() {
+  const [paused, setPaused] = useState(false);
+  return <div className="announcement aq-ticker" data-paused={paused}>
+    <div className="aq-ticker-window">
+      <div className="aq-ticker-track">
+        {[0, 1].map((copy) => <ul key={copy} aria-hidden={copy ? true : undefined}>
+          {[...announcementMessages, ...announcementMessages].map((message, index) =>
+            <li key={index} aria-hidden={index >= announcementMessages.length ? true : undefined}>✦ {message}</li>)}
+        </ul>)}
+      </div>
+    </div>
+    <button type="button" aria-pressed={paused} aria-label={paused ? "Resume announcements" : "Pause announcements"} onClick={() => setPaused(!paused)}>{paused ? "▶" : "Ⅱ"}</button>
+  </div>;
+}
+
+const isValuePack = (product: Product) =>
+  /^(combo offers|gift sets)$/i.test(product.category) || product.form === "combo" ||
+  /\bpack of\s+(?:[2-9]|[1-9]\d+)\b/i.test(product.size);
 
 function ProductPrice({ product }: { product: Product }) {
   const discount = productDiscountPercent(product.oldPrice, product.price);
@@ -185,6 +205,8 @@ export default function Storefront({ detail }: { detail?: { product: Product; in
     });
   }, [storeProducts, query]);
   const filtered = searchResults.filter((product) => query.trim() || category === "All" || product.category === category);
+  const valuePacks = storeProducts.filter((product) => isValuePack(product) &&
+    (catalogState.find((entry) => entry.productId === product.id)?.stock ?? 0) > 0);
   const storeCategories = useMemo(() => ["All", ...Array.from(new Set([...visibleCategories.map((item) => item.name), ...storeProducts.map((product) => product.category).filter(Boolean)]))], [storeProducts]);
   const featuredReviews = useMemo(() => catalogState.flatMap((state) => state.reviews.map((item) => ({ ...item, product: storeProducts.find((product) => product.id === state.productId)?.name ?? "Alpha Queen product" }))).slice(0, 3), [catalogState, storeProducts]);
 
@@ -255,7 +277,7 @@ export default function Storefront({ detail }: { detail?: { product: Product; in
 
   return (
     <main className="storefront">
-      <div className="announcement"><span>✦ PREPAID ORDERS ONLY</span><span>✦ LAUNCH OFFER: QUEEN15</span><span>✦ FREE SHIPPING ON ALL ORDERS</span><span>✦ SECURE CHECKOUT</span></div>
+      <AnnouncementTicker />
       <header className="header">
         <button className="menu-button" aria-label="Open menu" onClick={() => setMenuOpen(!menuOpen)}>☰</button>
         <a className="logo" href="/" aria-label="Alpha Queen home"><img src="/images/alpha-queen-logo-header.png" alt="Alpha Queen" /></a>
@@ -277,7 +299,7 @@ export default function Storefront({ detail }: { detail?: { product: Product; in
           <button onClick={() => scrollToShop("Herbal Soap")}>Bath & body</button>
           <button onClick={() => scrollToShop("Face Wash")}>Skin care</button>
           <button onClick={() => scrollToShop("Herbal Soap")}>Herbal care</button>
-          <button onClick={() => scrollToShop("Combo Offers")}>Combo offers</button>
+          <a href={detail ? "/#value-packs" : "#value-packs"} onClick={() => setMenuOpen(false)}>Value packs</a>
           <a href={detail ? "/#story" : "#story"} onClick={() => setMenuOpen(false)}>About us</a>
         </nav>
         <div className="header-actions">
@@ -332,6 +354,16 @@ export default function Storefront({ detail }: { detail?: { product: Product; in
           ))}
         </div>
         {filtered.length === 0 && <div className="empty-state"><span>○</span><h3>No products found</h3><p>Try a different search or explore our complete collection.</p><button className="primary" onClick={() => { setQuery(""); setCategory("All"); }}>See everything</button></div>}
+      </section>
+
+      <section className="shop-section value-packs" id="value-packs" aria-labelledby="value-packs-title">
+        <div className="value-packs-heading"><span className="kicker">ALPHA QUEEN VALUE PICKS</span><h2 id="value-packs-title">Value Combo Packs</h2><p>Shop available bundles and multipacks.</p></div>
+        {valuePacks.length > 0 ? <div className="product-grid">
+          {valuePacks.map((product) => <article className="product-card" key={product.id}>
+            <div className="product-image"><a href={productPath(product)} aria-label={product.name}><ProductVisual product={product} state={catalogState.find((item) => item.productId === product.id)} /></a></div>
+            <div className="product-info"><small>{product.size}</small><h3><a href={productPath(product)}>{product.name}</a></h3><div className="price"><ProductPrice product={product} /></div><a className="buy-now" href={`/checkout?items=${product.id}`}>Buy now →</a></div>
+          </article>)}
+        </div> : <p>{catalogLoading ? "Loading value packs…" : catalogError ? "Value packs could not be loaded." : "No value packs are in stock right now."}</p>}
       </section>
 
       <section className="promise" id="story">
