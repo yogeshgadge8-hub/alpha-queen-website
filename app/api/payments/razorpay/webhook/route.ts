@@ -1,4 +1,6 @@
 import { confirmOrderPayment, findRazorpayOrder } from "@/db/orders";
+import { deliverPaidOrderEmail } from "@/lib/order-mail";
+import { after } from "next/server";
 import { razorpayConfig, validSignature, type RazorpayPayment } from "@/lib/razorpay";
 
 export async function POST(request: Request) {
@@ -15,7 +17,13 @@ export async function POST(request: Request) {
     if (!payment || !/^order_[a-zA-Z0-9]{1,56}$/.test(payment.order_id) ||
         !/^pay_[a-zA-Z0-9]{1,60}$/.test(payment.id)) return new Response(null, { status: 400 });
     const id = await findRazorpayOrder(payment.order_id);
-    if (id) await confirmOrderPayment(id, payment);
+    if (id) {
+      await confirmOrderPayment(id, payment);
+      after(async () => {
+        try { await deliverPaidOrderEmail(id); }
+        catch { console.error("Order confirmation email failed", id); }
+      });
+    }
     return new Response(null, { status: 204 });
   } catch {
     return new Response(null, { status: 503 });

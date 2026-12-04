@@ -6,6 +6,7 @@ export type OrderItem = { id: string; name: string; qty: number; price: number }
 export type OrderInput = {
   source: "website" | "instagram" | "whatsapp";
   customerName: string;
+  customerEmail?: string;
   mobile: string;
   addressLine1: string;
   addressLine2?: string;
@@ -40,6 +41,10 @@ export async function validateOrder(value: unknown): Promise<OrderInput> {
   const source = clean(body.source).toLowerCase();
   if (!("website instagram whatsapp".split(" ")).includes(source)) throw new Error("Select a valid order source");
   const mobile = clean(body.mobile).replace(/\D/g, "").slice(-10);
+  const customerEmail = source === "website" ? clean(body.customerEmail) : "";
+  if (customerEmail && (customerEmail.length > 254 || !/^[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(customerEmail))) {
+    throw new Error("Enter a valid email address or leave it blank");
+  }
   if (mobile.length !== 10) throw new Error("Enter a valid 10-digit mobile number");
   const pincode = clean(body.pincode).replace(/\D/g, "");
   if (pincode.length !== 6) throw new Error("Enter a valid 6-digit PIN code");
@@ -62,7 +67,7 @@ export async function validateOrder(value: unknown): Promise<OrderInput> {
     if (!clean(body[field])) throw new Error("Complete all required customer and address fields");
   }
   return {
-    source: source as OrderInput["source"], customerName: clean(body.customerName), mobile,
+    source: source as OrderInput["source"], customerName: clean(body.customerName), customerEmail, mobile,
     addressLine1: clean(body.addressLine1), addressLine2: clean(body.addressLine2), landmark: clean(body.landmark),
     pincode, city: clean(body.city), state: clean(body.state), items,
     shipping: 0,
@@ -105,6 +110,10 @@ export async function createOrder(input: OrderInput, createGatewayOrder?: (id: s
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [id, input.source, initialStatus, input.customerName, input.mobile, input.addressLine1, input.addressLine2 ?? "", input.landmark ?? "", input.pincode, input.city, input.state, JSON.stringify(input.items), subtotal, shipping, total, input.paymentStatus ?? "pending", input.note ?? "", createdAt]);
     if (gatewayOrderId) await connection.execute("INSERT INTO razorpay_orders (order_id, gateway_order_id) VALUES (?, ?)", [id, gatewayOrderId]);
+    if (gatewayOrderId && input.customerEmail) await connection.execute(
+      "INSERT INTO order_confirmation_mail (order_id, recipient, updated_at) VALUES (?, ?, ?)",
+      [id, input.customerEmail, createdAt],
+    );
     await connection.commit();
   } catch (error) {
     await connection.rollback();

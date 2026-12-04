@@ -63,6 +63,13 @@ async function initializeSchema() {
     payment_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL UNIQUE
   ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
 
+  await db.query(`CREATE TABLE IF NOT EXISTS order_confirmation_mail (
+    order_id VARCHAR(40) PRIMARY KEY,
+    recipient VARCHAR(254) NOT NULL,
+    status ENUM('pending','sending','sent','failed') NOT NULL DEFAULT 'pending',
+    updated_at DATETIME(3) NOT NULL
+  ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
+
   await db.query(`CREATE TABLE IF NOT EXISTS whatsapp_deliveries (
     message_hash CHAR(64) PRIMARY KEY,
     lease_until DATETIME(3) NOT NULL,
