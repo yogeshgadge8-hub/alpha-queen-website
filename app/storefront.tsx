@@ -372,16 +372,15 @@ export default function Storefront({ detail }: { detail?: { product: Product; in
         <div className="section-heading"><div><span className="kicker">SHOP BY CATEGORY</span><h2>Categories</h2></div><button onClick={() => scrollToShop()}>View all products →</button></div>
         <div className="category-grid">
           {visibleCategories.map((item) => {
-            const photo = storeProducts.filter((product) => product.category === item.name)
+            const colorOnly = item.name === "Combo Offers" || item.name === "Gift Sets";
+            const photo = colorOnly ? undefined : storeProducts.filter((product) => product.category === item.name)
               .map((product) => catalogState.find((row) => row.productId === product.id)?.media.find((media) => media.type === "image"))
               .find(Boolean);
             return <button key={item.name} className="category-card" style={{ "--card": item.color } as React.CSSProperties} onClick={() => scrollToShop(item.name)}>
-              <span className={`category-icon ${photo ? "category-icon--photo" : ""}`} aria-hidden="true">
-                {photo ? <img src={photo.url} alt="" width="70" height="70" loading="lazy" /> :
+              <span className={`category-icon ${photo ? "category-icon--photo" : ""} ${colorOnly ? "category-icon--color-only" : ""}`} aria-hidden="true">
+                {colorOnly ? null : photo ? <img src={photo.url} alt="" width="70" height="70" loading="lazy" /> :
                   <svg viewBox="0 0 32 32" width="34" height="34" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                    {item.name === "Gift Sets" ? <path d="M5 13h22v5H5zM7 18v10h18V18M16 13v15m0-15c-6 0-9-2-8-5s6-2 8 5Zm0 0c6 0 9-2 8-5s-6-2-8 5Z"/> :
-                      item.name === "Combo Offers" ? <path d="M4 10l7-4 7 4-7 4-7-4Zm0 0v10l7 4 7-4V10m-7 4v10m7-13l4-2 6 4-6 4-4-2m10-2v10l-6 4-6-4m6-6v10"/> :
-                      item.name === "Herbal Soap" ? <><rect x="5" y="13" width="22" height="13" rx="5"/><path d="M10 19h12M22 6v4m-2-2h4M12 5v3m-1.5-1.5h3"/></> :
+                    {item.name === "Herbal Soap" ? <><rect x="5" y="13" width="22" height="13" rx="5"/><path d="M10 19h12M22 6v4m-2-2h4M12 5v3m-1.5-1.5h3"/></> :
                       <path d="M13 5h6v5h-6zM11 12l2-2h6l2 2v14H11zM13 18h6m-6 4h6M24 6v5m-2.5-2.5h5"/>}
                   </svg>}
               </span><div><b>{item.name}</b><small>{item.note}</small></div><i>›</i>
