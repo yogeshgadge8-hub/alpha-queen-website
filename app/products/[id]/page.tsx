@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { publicCatalogSnapshot } from "@/db/catalog-state";
 import { productIdFromSegment, productPath } from "@/lib/catalog";
-import Home from "../../page";
+import Storefront from "../../storefront";
 
 type Props = { params: Promise<{ id: string }> };
 const site = new URL("https://alphaqueenofficial.com");
@@ -59,5 +59,5 @@ export default async function ProductSharePage({ params }: Props) {
     offers: { "@type": "Offer", url, priceCurrency: "INR", price: product.price,
       availability: inventory.stock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock" },
   } : null;
-  return <>{structuredData && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }} />}<Home /></>;
+  return <>{structuredData && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }} />}<Storefront detail={{ product, inventory }} /></>;
 }
