@@ -812,6 +812,22 @@ footer a, footer p { font-size:9px; color:#bdb6ab; }
 .storefront .hero { width:min(1760px,calc(100% - 8vw)); min-height:540px; margin:0 auto; grid-template-columns:45% 55%; border:0; border-radius:24px; background:#fff; box-shadow:0 10px 35px rgba(35,107,77,.08); }
 .storefront .hero.hero--text-only { grid-template-columns:1fr; min-height:0; }
 .storefront .hero.hero--featured { min-height:0; background:linear-gradient(135deg,#eef6f1,#f9f5ee); }
+.storefront .header.header--showcase { width:100%; max-width:none; margin:0; border-radius:0; background:#10471d; color:#fff; }
+.storefront .header--showcase>.logo { background:#fff; border-radius:12px; padding:5px; }
+.storefront .header--showcase .store-location small { color:#d9eddd; }
+.storefront .header--showcase .header-actions button,.storefront .header--showcase .header-actions button>span,.storefront .header--showcase .orders-header-link,.storefront .header--showcase .menu-button { color:#fff; }
+.storefront .header--showcase .nav { border-color:#ffffff2b; }
+.storefront .header--showcase .nav button,.storefront .header--showcase .nav a { background:#ffffff1a; color:#fff; }
+.storefront .header--showcase .nav button:hover,.storefront .header--showcase .nav a:hover { background:#fff; color:#10471d; }
+.storefront .header--showcase .search-wrap { background:#fff; color:#282620; }
+.showcase-products { background:#fff; border-bottom:1px solid #e7efe8; }
+.showcase-products-inner { display:flex; gap:17px; justify-content:safe center; overflow-x:auto; padding:12px 16px; scrollbar-width:thin; }
+.showcase-products-inner>a { width:80px; flex:0 0 80px; display:grid; justify-items:center; gap:5px; text-decoration:none; color:#315443; }
+.showcase-product-ring { width:62px; height:62px; border-radius:50%; padding:2px; background:linear-gradient(135deg,#853063,#d1a04a,#236b4d); }
+.showcase-product-ring img { display:block; width:100%; height:100%; object-fit:cover; border-radius:50%; border:2px solid #fff; }
+.showcase-product-name { width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:center; font-size:10px; font-weight:650; }
+.storefront .hero.hero--featured { width:100%; max-width:none; border-radius:0; }
+@media(max-width:900px) { .storefront .header--showcase .nav { background:#10471d; } }
 .hero-cover { min-width:0; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:22px clamp(16px,3vw,48px); }
 .hero-cover-photos { display:flex; justify-content:center; align-items:center; gap:12px; width:100%; aspect-ratio:1.55; }
 .hero-cover-photos a { min-width:0; height:100%; width:100%; display:grid; place-items:center; }

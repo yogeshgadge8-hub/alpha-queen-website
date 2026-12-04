@@ -317,7 +317,7 @@ export default function Storefront({ detail }: { detail?: { product: Product; in
   return (
     <main className="storefront">
       <AnnouncementTicker />
-      <header className="header">
+      <header className={detail ? "header" : "header header--showcase"}>
         <button className="menu-button" aria-label="Open menu" onClick={() => setMenuOpen(!menuOpen)}>☰</button>
         <a className="logo" href="/" aria-label="Alpha Queen home"><img src="/images/alpha-queen-logo-header.png" alt="Alpha Queen" /></a>
         <div className="store-location"><span>⌖</span><div><small>DELIVERING ACROSS</small><b>India</b></div></div>
@@ -354,7 +354,19 @@ export default function Storefront({ detail }: { detail?: { product: Product; in
 {selected && (() => { const state = catalogState.find((item) => item.productId === selected.id); const inStock = Boolean(!catalogError && state && state.stock > 0); return <section className="product-detail"><div className="product-media-column"><ProductVisual product={selected} state={state} large />{state?.media.filter((media) => media.type === "video").map((media) => <video key={media.id} controls preload="metadata" src={media.url} />)}</div><div className="modal-info"><span className="kicker">{selected.category}</span><h1>{selected.name}</h1><div className="rating"><span>{state?.reviewCount ? "★★★★★" : "☆☆☆☆☆"}</span> {state?.reviewCount ? `${state.rating} (${state.reviewCount})` : "No approved reviews yet"}</div>{selected.description ? <p className="product-extra-copy">{selected.description}</p> : <p>A launch-preview formula featuring {selected.subtitle.toLowerCase()}, designed for {selected.concern.toLowerCase()}. Final ingredients, directions and claims will be confirmed before sale.</p>}{selected.directions && <div><strong>How to use</strong><p className="product-extra-copy">{selected.directions}</p></div>}{selected.precautions && <div><strong>Precautions</strong><p className="product-extra-copy">{selected.precautions}</p></div>}<ul><li>{selected.size} pack</li><li>Prepaid online order</li><li>{catalogError ? "Stock check unavailable" : !state ? "Checking stock" : !inStock ? "Out of stock" : state.stock <= state.lowStockThreshold ? `Only ${state.stock} remaining` : `${state.stock} available`}</li></ul><div className="modal-price"><ProductPrice product={selected} /><small>{selected.size} · Inclusive of all taxes</small></div><button className="primary" disabled={!inStock} onClick={() => { addToCart(selected);  }}>{inStock ? "Add to cart →" : "Out of stock"}</button>{inStock && <a className="buy-now" href={`/checkout?items=${selected.id}`}>Buy now →</a>}<button type="button" className="text-button" onClick={() => void shareProduct(selected)}>Share link</button><div className="approved-reviews" id="product-reviews"><h3>Customer reviews</h3>{state?.reviews.length ? state.reviews.map((item) => <article key={item.id}><b>{"★".repeat(item.rating)}{"☆".repeat(5 - item.rating)} {item.title}</b><p>{item.text}</p><small>Verified purchase · {item.customerName}</small>{item.mediaUrl && (item.mediaType === "video" ? <video controls preload="metadata" src={item.mediaUrl} /> : <img src={item.mediaUrl} alt={`Review by ${item.customerName}`} />)}</article>) : <p>No approved customer reviews yet.</p>}</div><form className="review-form" onSubmit={submitReview}><h3>Write a verified review</h3><p>Only customers with a paid order can submit a rating.</p><div><input required placeholder="Paid order number (AQ-...)" value={review.orderId} onChange={(event) => setReview((current) => ({ ...current, orderId: event.target.value }))} /><input required inputMode="numeric" maxLength={10} placeholder="Registered mobile" value={review.mobile} onChange={(event) => setReview((current) => ({ ...current, mobile: event.target.value.replace(/\D/g, "") }))} /></div><div><input required placeholder="Your name" value={review.customerName} onChange={(event) => setReview((current) => ({ ...current, customerName: event.target.value }))} /><select value={review.rating} onChange={(event) => setReview((current) => ({ ...current, rating: event.target.value }))}>{[5,4,3,2,1].map((rating) => <option key={rating} value={rating}>{rating} stars</option>)}</select></div><input placeholder="Review title" value={review.title} onChange={(event) => setReview((current) => ({ ...current, title: event.target.value }))} /><textarea required minLength={10} placeholder="Share your experience" value={review.text} onChange={(event) => setReview((current) => ({ ...current, text: event.target.value }))} /><label className="review-file"><span>Upload review photo/video (optional, max 5 MB)</span><input type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm" onChange={(event) => setReviewFile(event.target.files?.[0] ?? null)} /></label><button>Submit rating for approval</button></form></div></section>; })()}
       </> : <>
 
-      <section className="store-benefit-banner" id="launch"><div><span>✦</span><p><b>Alpha Queen Launch Privileges</b><small>Discover bath, body, skin care and herbal essentials in one place.</small></p></div><button onClick={() => scrollToShop()}>Explore now</button></section>
+      <nav className="showcase-products" aria-label="Shop products by photo">
+        <div className="showcase-products-inner">
+          {storeProducts.map((product) => {
+            const photo = catalogState.find((row) => row.productId === product.id)?.media.find((media) => media.type === "image");
+            if (!photo) return null;
+            const short = product.name.replace(/^alpha queen\s+/i, "").split(/\s*\||\s+[–—]\s+|\s+with\s+/i)[0];
+            return <a key={product.id} href={productPath(product)} title={product.name} aria-label={product.name}>
+              <span className="showcase-product-ring"><img src={photo.url} alt="" decoding="async" /></span>
+              <span className="showcase-product-name">{short}</span>
+            </a>;
+          })}
+        </div>
+      </nav>
 
       <section className="hero hero--featured">
         <div className="hero-copy">
@@ -369,6 +381,8 @@ export default function Storefront({ detail }: { detail?: { product: Product; in
         </div>
         <HeroCover products={storeProducts} catalog={catalogState} cover={cover} />
       </section>
+
+      <section className="store-benefit-banner" id="launch"><div><span>✦</span><p><b>Alpha Queen Launch Privileges</b><small>Discover bath, body, skin care and herbal essentials in one place.</small></p></div><button onClick={() => scrollToShop()}>Explore now</button></section>
 
       <section className="category-section">
         <div className="section-heading"><div><span className="kicker">SHOP BY CATEGORY</span><h2>Categories</h2></div><button onClick={() => scrollToShop()}>View all products →</button></div>
