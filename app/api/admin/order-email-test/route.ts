@@ -15,8 +15,12 @@ export async function POST(request: Request) {
     try {
       await testOrderEmail();
       target.searchParams.set("emailTest", "accepted");
-    } catch {
-      target.searchParams.set("emailTest", "failed");
+    } catch (error) {
+      const { code, responseCode } = (error ?? {}) as { code?: string; responseCode?: number };
+      const status = !process.env.SMTP_PASSWORD ? "missing" :
+        code === "EAUTH" || responseCode === 535 ? "auth" :
+        ["ETIMEDOUT", "ECONNECTION", "ESOCKET", "EDNS"].includes(code ?? "") ? "connection" : "failed";
+      target.searchParams.set("emailTest", status);
     }
   }
   return Response.redirect(target, 303);
