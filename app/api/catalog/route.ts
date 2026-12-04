@@ -1,12 +1,18 @@
 import { addMedia, addMediaFile, adminCatalogState, createProduct, deleteMedia, publicCatalogSnapshot, updateInventory, updateProduct } from "@/db/catalog-state";
 import { currentAdmin } from "@/db/admin-auth";
+import { getHomepageCover } from "@/db/homepage-cover";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   const admin = new URL(request.url).searchParams.get("admin") === "1";
   if (admin && !(await currentAdmin())) return Response.json({ error: "Admin login required" }, { status: 401 });
-  try { return Response.json(admin ? await adminCatalogState() : await publicCatalogSnapshot(), { headers: { "Cache-Control": "private, no-store" } }); }
+  try {
+    const data = admin ? await adminCatalogState() : {
+      ...await publicCatalogSnapshot(), cover: await getHomepageCover().catch(() => null),
+    };
+    return Response.json(data, { headers: { "Cache-Control": "private, no-store" } });
+  }
   catch (error) { return Response.json({ error: error instanceof Error ? error.message : "Unable to load catalog" }, { status: 500 }); }
 }
 

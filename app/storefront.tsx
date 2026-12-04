@@ -39,6 +39,43 @@ function ProductPrice({ product }: { product: Product }) {
 
 type CatalogState = Awaited<ReturnType<typeof import("@/db/catalog-state").publicCatalogSnapshot>>["catalog"][number];
 
+function HeroCover({ products, catalog, cover }: { products: Product[]; catalog: CatalogState[]; cover: (number | null)[] | null }) {
+  const [slide, setSlide] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [interacting, setInteracting] = useState(false);
+  const photos = products.flatMap((product) => (catalog.find((row) => row.productId === product.id)?.media ?? [])
+    .filter((photo) => photo.type === "image").map((photo) => ({ ...photo, product })));
+  const defaults = [2, 8, 9, 10].map((id) => photos.find((photo) => photo.product.id === id));
+  const slots = cover?.map((id) => photos.find((photo) => photo.id === id)) ?? defaults;
+  const slides = [[slots[0]], [slots[1], slots[2]], [slots[3]]]
+    .map((group) => group.filter((photo): photo is typeof photos[number] => Boolean(photo))).filter((group) => group.length);
+  const count = slides.length;
+  const index = slide % Math.max(1, count);
+  useEffect(() => {
+    if (count < 2 || paused || interacting || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const timer = window.setTimeout(() => setSlide((current) => (current + 1) % count), 6500);
+    return () => window.clearTimeout(timer);
+  }, [slide, count, paused, interacting]);
+  if (!count) return null;
+  const active = slides[index];
+  return <section className="hero-cover" aria-label="Featured products" onMouseEnter={() => setInteracting(true)} onMouseLeave={() => setInteracting(false)}
+    onFocusCapture={() => setInteracting(true)} onBlurCapture={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setInteracting(false); }}>
+    <div className={`hero-cover-photos ${active.length > 1 ? "hero-cover-photos--pair" : ""}`} key={index}>
+      {active.map((photo, i) => <a key={`${photo.id}-${i}`} href={productPath(photo.product)} aria-label={photo.product.name}>
+        <img src={photo.url} alt={photo.alt || photo.product.name} decoding="async" />
+      </a>)}
+    </div>
+    {count > 1 && <div className="hero-cover-controls">
+      <button type="button" aria-label="Previous featured slide" onClick={() => setSlide((index + count - 1) % count)}>‹</button>
+      {slides.map((_, i) => <button type="button" className="hero-cover-dot" key={i} aria-label={`Show featured slide ${i + 1}`}
+        aria-current={index === i ? "true" : undefined} onClick={() => setSlide(i)}>●</button>)}
+      <button type="button" aria-label="Next featured slide" onClick={() => setSlide((index + 1) % count)}>›</button>
+      <button type="button" className="hero-cover-pause" aria-label={paused ? "Resume featured slides" : "Pause featured slides"}
+        onClick={() => setPaused(!paused)}>{paused ? "▶" : "Ⅱ"}</button>
+    </div>}
+  </section>;
+}
+
 function ProductVisual({ product, large = false, state }: { product: Product; large?: boolean; state?: CatalogState }) {
   const images = state?.media.filter((media) => media.type === "image") ?? [];
   const [slide, setSlide] = useState(0);
@@ -151,6 +188,7 @@ export default function Storefront({ detail }: { detail?: { product: Product; in
   const [catalogState, setCatalogState] = useState<CatalogState[]>(() => detail?.inventory ? [detail.inventory] : []);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState("");
+  const [cover, setCover] = useState<(number | null)[] | null>(null);
   const openedSharedProduct = useRef(false);
   const [storeProducts, setStoreProducts] = useState<Product[]>(() => detail ? [detail.product] : products.filter((product) => isStorefrontCategory(product.category)));
   const selected = detail?.product;
@@ -164,10 +202,11 @@ export default function Storefront({ detail }: { detail?: { product: Product; in
   const loadCatalog = useCallback(async () => {
     try {
       const response = await fetch("/api/catalog", { cache: "no-store" });
-      const data = await response.json() as { products?: Product[]; catalog?: CatalogState[]; error?: string };
+      const data = await response.json() as { products?: Product[]; catalog?: CatalogState[]; cover?: (number | null)[] | null; error?: string };
       if (!response.ok || !Array.isArray(data.products) || !Array.isArray(data.catalog)) throw new Error(data.error ?? "Inventory response is incomplete");
       setStoreProducts(data.products);
       setCatalogState(data.catalog);
+      setCover(data.cover ?? null);
       setCatalogError("");
       if (!openedSharedProduct.current && !detail) {
         openedSharedProduct.current = true;
@@ -317,7 +356,7 @@ export default function Storefront({ detail }: { detail?: { product: Product; in
 
       <section className="store-benefit-banner" id="launch"><div><span>✦</span><p><b>Alpha Queen Launch Privileges</b><small>Discover bath, body, skin care and herbal essentials in one place.</small></p></div><button onClick={() => scrollToShop()}>Explore now</button></section>
 
-      <section className="hero hero--text-only">
+      <section className="hero hero--featured">
         <div className="hero-copy">
           <div className="eyebrow"><span /> ALPHA QUEEN COSMETICS</div>
           <h1>Everyday beauty,<br /><em>made for your glow.</em></h1>
@@ -328,6 +367,7 @@ export default function Storefront({ detail }: { detail?: { product: Product; in
           </div>
           <div className="trust-row"><span>✓ Secure prepaid checkout</span><span>◎ Pan-India delivery plan</span><span>♻ Carefully packed</span></div>
         </div>
+        <HeroCover products={storeProducts} catalog={catalogState} cover={cover} />
       </section>
 
       <section className="category-section">

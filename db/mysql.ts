@@ -34,6 +34,10 @@ export async function ensureSchema() {
 
 async function initializeSchema() {
   const db = database();
+  await db.query(`CREATE TABLE IF NOT EXISTS homepage_cover (
+    id TINYINT UNSIGNED PRIMARY KEY,
+    image_ids VARCHAR(128) NOT NULL
+  )`);
   await db.query(`CREATE TABLE IF NOT EXISTS orders (
     id VARCHAR(40) PRIMARY KEY,
     source ENUM('website','instagram','whatsapp') NOT NULL,
