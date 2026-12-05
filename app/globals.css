@@ -902,7 +902,7 @@ footer a, footer p { font-size:9px; color:#bdb6ab; }
 .storefront .product-info h3 { color:#253a30; font-size:16px; }
 .storefront .product-info>button:not(.review-link) { border:0; border-radius:9px; background:#236b4d; color:#fff; }
 .storefront .product-info>button:not(.review-link):hover { background:#174f38; }
-.storefront .badge { border-radius:7px; background:#b98b3e; }
+.storefront .badge { border-radius:7px; background:#174f38; color:#fff; font-size:10px; font-weight:800; letter-spacing:.6px; }
 .storefront .heart { color:#236b4d; }
 .storefront .promise { width:min(1760px,calc(100% - 8vw)); min-height:620px; margin:0 auto 55px; overflow:hidden; border-radius:24px; }
 .storefront .promise-art { background:#fff; }
