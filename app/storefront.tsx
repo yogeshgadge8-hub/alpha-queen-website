@@ -47,23 +47,48 @@ function ProductPrice({ product }: { product: Product }) {
 type CatalogState = Awaited<ReturnType<typeof import("@/db/catalog-state").publicCatalogSnapshot>>["catalog"][number];
 
 function HeroCover({ products, catalog, cover }: { products: Product[]; catalog: CatalogState[]; cover: (number | null)[] | null }) {
+  const [slide, setSlide] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [hovering, setHovering] = useState(false);
+  const [photoFocused, setPhotoFocused] = useState(false);
   const photos = products.flatMap((product) => (catalog.find((row) => row.productId === product.id)?.media ?? [])
     .filter((photo) => photo.type === "image").map((photo) => ({ ...photo, product })));
-  const defaults = [2, 8, 10].map((id) => photos.find((photo) => photo.product.id === id));
-  const selected = cover?.map((id) => photos.find((photo) => photo.id === id)) ?? defaults;
+  const mainPhotos = products.flatMap((product) => {
+    const photo = productCover(product.id) ?? photos.find((item) => item.product.id === product.id);
+    return photo ? [{ ...photo, product }] : [];
+  });
+  const selected = cover?.map((id) => photos.find((photo) => photo.id === id)) ??
+    [2, 8, 10].map((id) => mainPhotos.find((photo) => photo.product.id === id));
   const seen = new Set<number>();
-  const active = selected.filter((photo): photo is typeof photos[number] => {
-    if (!photo || seen.has(photo.id)) return false;
-    seen.add(photo.id);
+  const slides = [...selected, ...mainPhotos].filter((photo): photo is typeof mainPhotos[number] => {
+    if (!photo || seen.has(photo.product.id)) return false;
+    seen.add(photo.product.id);
     return true;
   });
-  if (!active.length) return null;
+  const count = slides.length;
+  const visible = Math.min(count, cover?.filter((id) => id != null).length === 1 ? 1 : 3);
+  const rotating = count > visible;
+  const current = slide % Math.max(count, 1);
+  useEffect(() => {
+    if (!rotating || paused || hovering || photoFocused || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const timer = window.setTimeout(() => setSlide((index) => (index + 1) % count), 4200);
+    return () => window.clearTimeout(timer);
+  }, [count, rotating, slide, paused, hovering, photoFocused]);
+  if (!count) return null;
+  const active = Array.from({ length: visible }, (_, offset) => slides[(current + offset) % count]);
+  const move = (offset: number) => setSlide((index) => (index + count + offset) % count);
   return <section className="hero-cover" aria-label="Alpha Queen collection cover">
-    <div className="hero-cover-photos" data-photos={active.length}>
-      {active.map((photo) => <a key={photo.id} href={productPath(photo.product)} aria-label={photo.product.name}>
-        <img src={photo.url} alt={photo.alt || photo.product.name} decoding="async" />
+    <div className="hero-cover-photos" data-photos={active.length} onMouseEnter={() => setHovering(true)} onMouseLeave={() => setHovering(false)}>
+      {active.map((photo) => <a key={photo.product.id} href={productPath(photo.product)} aria-label={photo.product.name}
+        onFocus={() => setPhotoFocused(true)} onBlur={() => setPhotoFocused(false)}>
+        <img src={photo.url} alt={photo.product.name} decoding="async" />
       </a>)}
     </div>
+    {rotating && <div className="hero-cover-controls" role="group" aria-label="Homepage product photos">
+      <button type="button" aria-label="Previous homepage product" onClick={() => move(-1)}>‹</button>
+      <button type="button" aria-label={paused ? "Resume homepage photos" : "Pause homepage photos"} aria-pressed={paused} onClick={() => setPaused((value) => !value)}>{paused ? "▶" : "Ⅱ"}</button>
+      <button type="button" aria-label="Next homepage product" onClick={() => move(1)}>›</button>
+    </div>}
   </section>;
 }
 

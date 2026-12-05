@@ -13,7 +13,7 @@ export default async function HomepageCover({ searchParams }: { searchParams: Pr
   return <main className="admin-auth-page"><section className="admin-auth-card">
     <a className="orders-logo" href="/admin/catalog">ALPHA QUEEN<span>catalog</span></a>
     <h1>Homepage cover</h1>
-    <p>Choose photos for the wide homepage cover. For a single landscape image, select only one photo. Each photo links to its product. Upload new photos in the catalog before selecting them here.</p>
+    <p>Choose the first photos shown on the homepage. The other active products with photos will rotate in automatically. Select only one opening photo to show one at a time. Each photo links to its product.</p>
     {query.result === "saved" && <p role="status">Homepage cover saved.</p>}
     {query.result === "error" && <p role="alert">Could not save. Choose at least one available product photo and retry.</p>}
     <form action="/api/admin/homepage-cover" method="post">

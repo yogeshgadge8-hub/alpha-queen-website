@@ -859,8 +859,12 @@ footer a, footer p { font-size:9px; color:#bdb6ab; }
 .hero-cover-photos a:first-child { flex:1.22; }
 .hero-cover-photos a:nth-child(even) { transform:translateY(15px); }
 .hero-cover-photos a:focus-visible { outline:3px solid #236b4d; outline-offset:3px; }
-.hero-cover-photos img { display:block; width:100%; height:auto; max-height:410px; object-fit:contain; }
+.hero-cover-photos img { display:block; width:100%; aspect-ratio:1; max-height:410px; object-fit:contain; background:#f7f5ee; }
 .hero-cover-photos[data-photos="1"] a { flex:0 1 auto; width:100%; box-shadow:none; }
+.hero-cover-photos[data-photos="1"] img { aspect-ratio:auto; }
+.hero-cover-controls { display:flex; justify-content:center; gap:8px; margin-top:22px; }
+.hero-cover-controls button { width:34px; height:34px; border:1px solid #b2c9bb; border-radius:50%; background:#fff; color:#174e38; cursor:pointer; }
+.hero-cover-controls button:focus-visible { outline:2px solid #236b4d; outline-offset:2px; }
 @media(max-width:900px) { .hero-cover { padding:0 5vw 30px; } .hero-cover-photos img { max-height:300px; } }
 .admin-auth-card select { width:100%; padding:10px; margin-bottom:10px; }
 .storefront .hero-copy { padding:75px 5vw 58px; background:linear-gradient(135deg,#eef6f1,#fbfdfb); }
