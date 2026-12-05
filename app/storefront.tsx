@@ -428,7 +428,7 @@ export default function Storefront({ detail }: { detail?: { product: Product; in
         {valuePacks.length > 0 ? <div className="product-grid">
           {valuePacks.map((product) => <article className="product-card" key={product.id}>
             <div className="product-image"><a href={productPath(product)} aria-label={product.name}><ProductVisual product={product} state={catalogState.find((item) => item.productId === product.id)} /></a></div>
-            <div className="product-info"><small>{product.size}</small><h3><a href={productPath(product)}>{product.name}</a></h3><div className="price"><ProductPrice product={product} /></div><a className="buy-now" href={`/checkout?items=${product.id}`}>Buy now →</a></div>
+            <div className="product-info"><small>{product.size}</small><h3><a href={productPath(product)}>{product.name}</a></h3><div className="price"><ProductPrice product={product} /></div><button type="button" onClick={() => addToCart(product)}>Add to cart <span aria-hidden="true">＋</span></button><a className="buy-now" href={`/checkout?items=${product.id}`}>Buy now →</a></div>
           </article>)}
         </div> : <p>{catalogLoading ? "Loading value packs…" : catalogError ? "Value packs could not be loaded." : "No value packs are in stock right now."}</p>}
       </section>
