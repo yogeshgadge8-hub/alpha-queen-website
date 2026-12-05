@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { publicCatalogSnapshot } from "@/db/catalog-state";
 import { productIdFromSegment, productPath } from "@/lib/catalog";
+import { productCover } from "@/lib/product-cover";
 import Storefront from "../../storefront";
 
 type Props = { params: Promise<{ id: string }> };
@@ -15,7 +16,7 @@ const getProduct = cache(async (segment: string) => {
   const product = products.find((item) => String(item.id) === id);
   if (!product) notFound();
   const inventory = catalog.find((item) => item.productId === product.id);
-  const photo = inventory?.media.find((media) => media.type === "image");
+  const photo = productCover(product.id) ?? inventory?.media.find((media) => media.type === "image");
   return { product, photo, inventory };
 });
 

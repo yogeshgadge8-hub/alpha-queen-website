@@ -1,5 +1,7 @@
 "use client";
 
+import { productCover } from "@/lib/product-cover";
+
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { categories, isStorefrontCategory, productDiscountPercent, productIdFromSegment, productPath, productUnitPrice, products, type Product } from "@/lib/catalog";
 import { customerLanguageEnabled, customerLocales, resolveCustomerLocale, storefrontLanguages, storefrontLocaleCookie, type CustomerLocale } from "@/lib/storefront-locale";
@@ -66,9 +68,11 @@ function HeroCover({ products, catalog, cover }: { products: Product[]; catalog:
 }
 
 function ProductVisual({ product, large = false, state }: { product: Product; large?: boolean; state?: CatalogState }) {
-  const images = state?.media.filter((media) => media.type === "image") ?? [];
+  const photos = state?.media.filter((media) => media.type === "image") ?? [];
+  const primary = productCover(product.id);
+  const images = primary ? [primary, ...photos] : photos;
   const [slide, setSlide] = useState(0);
-  const hasCover = isComboOffer(product.category) && (images.length === 2 || images.length === 4);
+  const hasCover = !primary && isComboOffer(product.category) && (images.length === 2 || images.length === 4);
   const cover = hasCover ? <div className={`combo-photo-cover${images.length === 2 ? " combo-photo-cover--pair" : ""}`} role="img" aria-label={`${product.name}: all ${images.length} products`}>{images.map((photo) => <span className="combo-photo-tile" key={photo.id}><img src={photo.url} alt="" /></span>)}</div> : null;
   const count = images.length + Number(hasCover);
   const active = slide % Math.max(count, 1);
