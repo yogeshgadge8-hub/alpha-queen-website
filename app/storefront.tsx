@@ -65,7 +65,7 @@ function ProductVisual({ product, large = false, state }: { product: Product; la
   const images = state?.media.filter((media) => media.type === "image") ?? [];
   const [slide, setSlide] = useState(0);
   const hasCover = isComboOffer(product.category) && images.length === 4;
-  const cover = hasCover ? <div className="combo-photo-cover" role="img" aria-label={`${product.name}: all four products`}>{images.map((photo) => <img key={photo.id} src={photo.url} alt="" />)}</div> : null;
+  const cover = hasCover ? <div className="combo-photo-cover" role="img" aria-label={`${product.name}: all four products`}>{images.map((photo) => <span className="combo-photo-tile" key={photo.id}><img src={photo.url} alt="" /></span>)}</div> : null;
   const count = images.length + Number(hasCover);
   const active = slide % Math.max(count, 1);
   const image = images[Math.max(0, active - Number(hasCover))];
