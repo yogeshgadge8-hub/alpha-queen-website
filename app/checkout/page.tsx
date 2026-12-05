@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import Script from "next/script";
 import { customerLanguageEnabled, resolveCustomerLocale, storefrontLocaleCookie, type CustomerLocale } from "@/lib/storefront-locale";
 import { customerMessage } from "@/lib/customer-messages";
-import { getStorefrontProductTitle } from "@/lib/storefront-product-titles";
 import { isStorefrontCategory, products, type Product } from "@/lib/catalog";
 
 type Address = { customerName: string; addressLine1: string; addressLine2: string; landmark: string; pincode: string; city: string; state: string };
@@ -168,7 +167,7 @@ export default function CheckoutPage() {
           {error && !mobileReady && <p className="form-error">{displayedError}</p>}
         </div>
 
-        <aside className="order-summary"><small>{t("summary", "ORDER SUMMARY")}</small><h2>{items.length} {t("items", items.length === 1 ? "item" : "items")}</h2>{items.length ? <>{items.map((item, index) => <div className="summary-item" key={`${item.id}-${index}`}><div className="summary-thumb">AQ</div><div><b>{getStorefrontProductTitle(locale, item.id) ?? item.name}</b><small>{item.size} · {(stock[item.id] ?? 0) > 0 ? `${stock[item.id]} ${t("available", "available")}` : t("out", "Out of stock")}</small></div><strong>₹{item.price}</strong></div>)}<div className="summary-totals"><div><span>{t("subtotal", "Subtotal")}</span><b>₹{subtotal}</b></div><div><span>{t("shipping", "Shipping")}</span><b>{shipping ? `₹${shipping}` : t("free", "FREE")}</b></div><div><span>{t("total", "Total")}</span><b>₹{total}</b></div></div></> : <p>{t("noItems", "No products in cart yet.")}</p>}<div className="summary-trust"><span>{t("stockCheck", "✓ Live stock check")}</span><span>{t("prepaid", "✓ Prepaid orders only")}</span><span>{t("adminDesk", "✓ Order appears in admin desk")}</span></div></aside>
+        <aside className="order-summary"><small>{t("summary", "ORDER SUMMARY")}</small><h2>{items.length} {t("items", items.length === 1 ? "item" : "items")}</h2>{items.length ? <>{items.map((item, index) => <div className="summary-item" key={`${item.id}-${index}`}><div className="summary-thumb">AQ</div><div><b>{item.name}</b><small>{item.size} · {(stock[item.id] ?? 0) > 0 ? `${stock[item.id]} ${t("available", "available")}` : t("out", "Out of stock")}</small></div><strong>₹{item.price}</strong></div>)}<div className="summary-totals"><div><span>{t("subtotal", "Subtotal")}</span><b>₹{subtotal}</b></div><div><span>{t("shipping", "Shipping")}</span><b>{shipping ? `₹${shipping}` : t("free", "FREE")}</b></div><div><span>{t("total", "Total")}</span><b>₹{total}</b></div></div></> : <p>{t("noItems", "No products in cart yet.")}</p>}<div className="summary-trust"><span>{t("stockCheck", "✓ Live stock check")}</span><span>{t("prepaid", "✓ Prepaid orders only")}</span><span>{t("adminDesk", "✓ Order appears in admin desk")}</span></div></aside>
       </section>
     </main>
   );

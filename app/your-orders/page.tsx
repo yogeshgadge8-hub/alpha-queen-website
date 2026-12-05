@@ -5,7 +5,6 @@ import type { RowDataPacket } from "mysql2/promise";
 import { cookies, headers } from "next/headers";
 import { customerLanguageEnabled, resolveCustomerLocale, storefrontLocaleCookie } from "@/lib/storefront-locale";
 import { customerMessage } from "@/lib/customer-messages";
-import { getStorefrontProductTitle } from "@/lib/storefront-product-titles";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Your Orders | Alpha Queen", robots: { index: false, follow: false } };
@@ -56,7 +55,7 @@ export default async function YourOrdersPage() {
           return <article key={order.id} id={order.id} className="your-order-card">
             <h2>{order.id}</h2>
             <p>{new Intl.DateTimeFormat(`${locale}-IN`, { dateStyle: "medium", timeZone: "Asia/Kolkata" }).format(order.created_at)} · {order.payment_status === "paid" ? t("paid", "Paid") : t("paymentPending", "Payment pending")} · ₹{Number(order.total).toLocaleString("en-IN")}</p>
-            <ul>{items.map((item, i) => <li key={i}>{item.qty} × {getStorefrontProductTitle(locale, Number(item.id)) ?? item.name}</li>)}</ul>
+            <ul>{items.map((item, i) => <li key={i}>{item.qty} × {item.name}</li>)}</ul>
             <h3>{t("orderStatus", "Order status")}: {statusLabel(order.status)}</h3>
             {order.payment_status === "paid" && order.status === "new" && <p>{t("checkingFulfilment", "Payment received. We’re checking fulfilment before confirming your order.")}</p>}
             {order.status !== "cancelled" && <ol className="your-order-progress">{steps.map((step, i) => <li key={step} aria-current={index === i ? "step" : undefined} data-complete={i <= index}>{statusLabel(step)}</li>)}</ol>}
