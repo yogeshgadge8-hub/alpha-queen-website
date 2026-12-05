@@ -303,7 +303,7 @@ export default function Storefront({ detail }: { detail?: { product: Product; in
       <AnnouncementTicker />
       <header className={detail ? "header" : "header header--showcase"}>
         <button className="menu-button" aria-label="Open menu" onClick={() => setMenuOpen(!menuOpen)}>☰</button>
-        <a className="logo" href="/" aria-label="Alpha Queen home"><img src="/images/alpha-queen-logo-header.png" alt="Alpha Queen" /></a>
+        <a className="logo" href="/" aria-label="Alpha Queen home">{detail ? <img src="/images/alpha-queen-logo-header.png" alt="" /> : <><img src="/favicon-round.svg" width="38" height="38" alt="" /><strong className="header-brand-name">Alpha Queen</strong></>}</a>
         <div className="store-location"><span>⌖</span><div><small>DELIVERING ACROSS</small><b>India</b></div></div>
         <form className="search-wrap" role="search" onSubmit={(event) => { event.preventDefault(); setSearchOpen(false); scrollToShop(); }} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setSearchOpen(false); }}>
           <span>⌕</span>
