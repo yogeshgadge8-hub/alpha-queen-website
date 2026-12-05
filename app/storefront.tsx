@@ -21,6 +21,7 @@ function AnnouncementTicker() {
   </div>;
 }
 
+const isComboOffer = (category: string) => category.trim().toLowerCase() === "combo offers";
 const isValuePack = (product: Product) =>
   /^(combo offers|gift sets)$/i.test(product.category) || product.form === "combo" ||
   /\bpack of\s+(?:[2-9]|[1-9]\d+)\b/i.test(product.size);
@@ -63,12 +64,15 @@ function HeroCover({ products, catalog, cover }: { products: Product[]; catalog:
 function ProductVisual({ product, large = false, state }: { product: Product; large?: boolean; state?: CatalogState }) {
   const images = state?.media.filter((media) => media.type === "image") ?? [];
   const [slide, setSlide] = useState(0);
-  const active = slide % Math.max(images.length, 1);
-  const image = images[active];
+  const hasCover = isComboOffer(product.category) && images.length === 4;
+  const cover = hasCover ? <div className="combo-photo-cover" role="img" aria-label={`${product.name}: all four products`}>{images.map((photo) => <img key={photo.id} src={photo.url} alt="" />)}</div> : null;
+  const count = images.length + Number(hasCover);
+  const active = slide % Math.max(count, 1);
+  const image = images[Math.max(0, active - Number(hasCover))];
   if (image && large) return <div className={`product-gallery ${images.length > 1 ? "product-gallery--multiple" : ""}`}>
     {images.length > 1 && <div className="product-gallery-thumbnails" role="group" aria-label="Product photos">
-      {images.map((photo, index) => <button key={photo.id} type="button" aria-label={`Show photo ${index + 1} of ${images.length}`} aria-pressed={active === index} onPointerEnter={(event) => { if (event.pointerType === "mouse") setSlide(index); }} onClick={() => setSlide(index)}>
-        <img src={photo.url} alt="" loading="lazy" />
+      {(hasCover ? [null, ...images] : images).map((photo, index) => <button key={photo?.id ?? "cover"} type="button" aria-label={photo ? `Show photo ${index + 1} of ${count}` : "Show combo cover"} aria-pressed={active === index} onPointerEnter={(event) => { if (event.pointerType === "mouse") setSlide(index); }} onClick={() => setSlide(index)}>
+        {photo ? <img src={photo.url} alt="" loading="lazy" /> : cover}
       </button>)}
     </div>}
     <div className="product-visual product-photo product-visual--large">
@@ -80,16 +84,16 @@ function ProductVisual({ product, large = false, state }: { product: Product; la
           frame.style.setProperty("--zoom-x", `${(event.clientX - bounds.left) / bounds.width * 100}%`);
           frame.style.setProperty("--zoom-y", `${(event.clientY - bounds.top) / bounds.height * 100}%`);
         }}>
-        <img key={image.id} src={image.url} alt={image.alt || product.name} />
+        {hasCover && active === 0 ? cover : <img key={image.id} src={image.url} alt={image.alt || product.name} />}
       </div>
       {images.length > 1 && <div className="product-gallery-controls">
-        <button type="button" aria-label="Previous photo" onClick={() => setSlide((active + images.length - 1) % images.length)}>‹</button>
-        <span aria-live="polite">{active + 1} / {images.length}</span>
-        <button type="button" aria-label="Next photo" onClick={() => setSlide((active + 1) % images.length)}>›</button>
+        <button type="button" aria-label="Previous photo" onClick={() => setSlide((active + count - 1) % count)}>‹</button>
+        <span aria-live="polite">{active + 1} / {count}</span>
+        <button type="button" aria-label="Next photo" onClick={() => setSlide((active + 1) % count)}>›</button>
       </div>}
     </div>
   </div>;
-  if (image) return <div className="product-visual product-photo"><img src={image.url} alt={image.alt || product.name} /></div>;
+  if (image) return <div className="product-visual product-photo">{cover ?? <img src={image.url} alt={image.alt || product.name} />}</div>;
   return (
     <div className={`product-visual photo-pending ${large ? "product-visual--large" : ""}`} style={{ "--shade": product.shade, "--accent": product.accent } as React.CSSProperties}>
       <span className="photo-monogram">AQ</span>
@@ -227,10 +231,13 @@ export default function Storefront({ detail }: { detail?: { product: Product; in
       return tokens.every((token) => text.includes(token));
     });
   }, [storeProducts, query]);
-  const filtered = searchResults.filter((product) => query.trim() || category === "All" || product.category === category);
+  const filtered = searchResults.filter((product) => !isComboOffer(product.category) && (query.trim() || category === "All" || product.category === category));
   const valuePacks = storeProducts.filter((product) => isValuePack(product) &&
     (catalogState.find((entry) => entry.productId === product.id)?.stock ?? 0) > 0);
-  const storeCategories = useMemo(() => ["All", ...Array.from(new Set([...visibleCategories.map((item) => item.name), ...storeProducts.map((product) => product.category).filter(Boolean)]))], [storeProducts]);
+  const storeCategories = useMemo(() => ["All", ...Array.from(new Set([...visibleCategories.map((item) => item.name), ...storeProducts.map((product) => product.category).filter(Boolean)])).filter((name) => !isComboOffer(name))], [storeProducts]);
+  const categoryShortcuts = storeCategories.slice(1).map((name) =>
+    visibleCategories.find((item) => item.name === name) ?? { name, icon: "✦", note: "", color: "#dce9e0" },
+  );
   const featuredReviews = useMemo(() => catalogState.flatMap((state) => state.reviews.map((item) => ({ ...item, product: storeProducts.find((product) => product.id === state.productId)?.name ?? "Alpha Queen product" }))).slice(0, 3), [catalogState, storeProducts]);
 
   const addToCart = (product: Product) => {
@@ -371,7 +378,7 @@ export default function Storefront({ detail }: { detail?: { product: Product; in
       <section className="category-section">
         <div className="section-heading"><div><span className="kicker">SHOP BY CATEGORY</span><h2>Categories</h2></div><button onClick={() => scrollToShop()}>View all products →</button></div>
         <div className="category-grid">
-          {visibleCategories.map((item) => {
+          {categoryShortcuts.map((item) => {
             const illustrated = item.name === "Combo Offers" || item.name === "Gift Sets";
             const photo = illustrated ? undefined : storeProducts.filter((product) => product.category === item.name)
               .map((product) => catalogState.find((row) => row.productId === product.id)?.media.find((media) => media.type === "image"))
