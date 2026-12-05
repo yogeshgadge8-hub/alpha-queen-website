@@ -10,6 +10,16 @@ type StockDraft = { stock: string; threshold: string; type: "image" | "video"; u
 type AdminProduct = Product & { purchaseCost: number };
 type ProductDraft = Omit<AdminProduct, "id" | "rating" | "reviews">;
 
+const legacyDemoNames = new Map([
+  [1, "Royal Oat Body Wash"],
+  [4, "Aqua Calm Body Wash"],
+  [5, "Berry Bright Face Wash"],
+  [6, "Sandal Smooth Scrub"],
+]);
+
+const isLegacyDemo = (product: AdminProduct) =>
+  product.active === false && legacyDemoNames.get(product.id) === product.name;
+
 const emptyProduct: ProductDraft = { name: "", category: "", subtitle: "", price: 0, purchaseCost: 0, oldPrice: undefined, shade: "#eaded2", accent: "#6f4436", form: "pump", badge: "", size: "", concern: "", active: true };
 const productTemplates: { label: string; note: string; product: ProductDraft }[] = [
   { label: "Herbal Soap", note: "100 g bathing bar", product: { ...emptyProduct, name: "Herbal Bathing Soap", category: "Herbal Soap", subtitle: "Ayurvedic herbs + nourishing oils", form: "soap", badge: "New", size: "100 g", concern: "Daily cleansing", shade: "#d8dfc2", accent: "#4f6338", active: false } },
@@ -53,7 +63,7 @@ export default function CatalogAdminPage() {
   const [detailMessage, setDetailMessage] = useState<Record<number, string>>({});
   const [products, setProducts] = useState<AdminProduct[]>([]); const [catalog, setCatalog] = useState<CatalogState[]>([]); const [reviews, setReviews] = useState<Review[]>([]);
   const [drafts, setDrafts] = useState<Record<number, StockDraft>>({}); const [edits, setEdits] = useState<Record<number, AdminProduct>>({}); const [mediaFiles, setMediaFiles] = useState<Record<number, File[]>>({}); const [newProduct, setNewProduct] = useState(emptyProduct); const [message, setMessage] = useState("");
-  const load = useCallback(async () => { const response = await fetch("/api/catalog?admin=1", { cache: "no-store" }); const data = await response.json() as { products?: AdminProduct[]; catalog?: CatalogState[]; reviews?: Review[]; error?: string }; if (!response.ok) { setMessage(data.error ?? "Unable to load catalog"); return null; } const nextProducts = data.products ?? []; setProducts(nextProducts); setCatalog(data.catalog ?? []); setReviews(data.reviews ?? []); setDrafts((current) => Object.fromEntries((data.catalog ?? []).map((item) => [item.productId, current[item.productId] ?? { stock: String(item.stock), threshold: String(item.lowStockThreshold), type: "image", url: "" }]))); return nextProducts; }, []);
+  const load = useCallback(async () => { const response = await fetch("/api/catalog?admin=1", { cache: "no-store" }); const data = await response.json() as { products?: AdminProduct[]; catalog?: CatalogState[]; reviews?: Review[]; error?: string }; if (!response.ok) { setMessage(data.error ?? "Unable to load catalog"); return null; } const nextProducts = data.products ?? []; setProducts(nextProducts.filter((product) => !isLegacyDemo(product))); setCatalog(data.catalog ?? []); setReviews(data.reviews ?? []); setDrafts((current) => Object.fromEntries((data.catalog ?? []).map((item) => [item.productId, current[item.productId] ?? { stock: String(item.stock), threshold: String(item.lowStockThreshold), type: "image", url: "" }]))); return nextProducts; }, []);
   useEffect(() => { void load(); }, [load]);
   const draft = (id: number) => drafts[id] ?? { stock: "0", threshold: "5", type: "image" as const, url: "" };
   const updateDraft = (id: number, patch: Partial<StockDraft>) => setDrafts((current) => ({ ...current, [id]: { ...(current[id] ?? { stock: "0", threshold: "5", type: "image", url: "" }), ...patch } }));
