@@ -64,8 +64,8 @@ function HeroCover({ products, catalog, cover }: { products: Product[]; catalog:
 function ProductVisual({ product, large = false, state }: { product: Product; large?: boolean; state?: CatalogState }) {
   const images = state?.media.filter((media) => media.type === "image") ?? [];
   const [slide, setSlide] = useState(0);
-  const hasCover = isComboOffer(product.category) && images.length === 4;
-  const cover = hasCover ? <div className="combo-photo-cover" role="img" aria-label={`${product.name}: all four products`}>{images.map((photo) => <span className="combo-photo-tile" key={photo.id}><img src={photo.url} alt="" /></span>)}</div> : null;
+  const hasCover = isComboOffer(product.category) && (images.length === 2 || images.length === 4);
+  const cover = hasCover ? <div className={`combo-photo-cover${images.length === 2 ? " combo-photo-cover--pair" : ""}`} role="img" aria-label={`${product.name}: all ${images.length} products`}>{images.map((photo) => <span className="combo-photo-tile" key={photo.id}><img src={photo.url} alt="" /></span>)}</div> : null;
   const count = images.length + Number(hasCover);
   const active = slide % Math.max(count, 1);
   const image = images[Math.max(0, active - Number(hasCover))];
