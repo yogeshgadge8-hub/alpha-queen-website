@@ -397,6 +397,7 @@ footer a, footer p { font-size:9px; color:#bdb6ab; }
 .order-summary>p { color:#756e65; font-size:10px; }
 .summary-item { display:grid; grid-template-columns:52px 1fr auto; gap:12px; align-items:center; padding:13px 0; border-top:1px solid #e0d9cf; }
 .summary-thumb { width:52px; height:52px; display:grid; place-items:center; background:#e7ded3; color:#7b4b38; font:600 18px var(--font-cormorant); }
+.summary-thumb img { display:block; width:100%; height:100%; object-fit:contain; }
 .summary-item>div:nth-child(2) { display:grid; gap:4px; }
 .summary-item b { font-size:9px; }
 .summary-item small { color:#827a70; font-size:7px; }

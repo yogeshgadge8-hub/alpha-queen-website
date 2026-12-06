@@ -5,6 +5,16 @@ import Script from "next/script";
 import { customerLanguageEnabled, resolveCustomerLocale, storefrontLocaleCookie, type CustomerLocale } from "@/lib/storefront-locale";
 import { customerMessage } from "@/lib/customer-messages";
 import { isStorefrontCategory, products, type Product } from "@/lib/catalog";
+import { productCover } from "@/lib/product-cover";
+
+type CheckoutCatalog = { products?: Product[]; catalog?: { productId: number; stock: number; media?: { type: string; url: string }[] }[] };
+
+function SummaryThumb({ src }: { src?: string }) {
+  const [failedSource, setFailedSource] = useState<string>();
+  return <div className="summary-thumb" aria-hidden="true">
+    {src && src !== failedSource ? <img src={src} alt="" width={52} height={52} onError={() => setFailedSource(src)} /> : "AQ"}
+  </div>;
+}
 
 type Address = { customerName: string; addressLine1: string; addressLine2: string; landmark: string; pincode: string; city: string; state: string };
 const blankAddress: Address = { customerName: "", addressLine1: "", addressLine2: "", landmark: "", pincode: "", city: "", state: "Maharashtra" };
@@ -47,6 +57,7 @@ export default function CheckoutPage() {
   const [gatewayLoaded, setGatewayLoaded] = useState(false);
   const [policyAccepted, setPolicyAccepted] = useState(false);
   const [stock, setStock] = useState<Record<number, number>>({});
+  const [photos, setPhotos] = useState<Record<number, string>>({});
   const [storeProducts, setStoreProducts] = useState<Product[]>(() => products.filter((product) => isStorefrontCategory(product.category)));
 
   useEffect(() => {
@@ -68,7 +79,18 @@ export default function CheckoutPage() {
     } else {
       setIds(raw.split(",").map(Number).filter((id) => Number.isInteger(id) && id > 0));
     }
-    const loadStock = async () => { const response = await fetch("/api/catalog", { cache: "no-store" }); const data = await response.json() as { products?: Product[]; catalog?: { productId: number; stock: number }[] }; if (response.ok) { setStoreProducts(data.products ?? []); setStock(Object.fromEntries((data.catalog ?? []).map((item) => [item.productId, item.stock]))); } };
+    const loadStock = async () => {
+      const response = await fetch("/api/catalog", { cache: "no-store" });
+      if (!response.ok) return;
+      const data: CheckoutCatalog = await response.json();
+      const catalog = data.catalog ?? [];
+      setStoreProducts(data.products ?? []);
+      setStock(Object.fromEntries(catalog.map((item) => [item.productId, item.stock])));
+      setPhotos(Object.fromEntries(catalog.flatMap(({ productId, media }) => {
+        const url = productCover(productId)?.url ?? media?.find((item) => item.type === "image" && item.url)?.url;
+        return url ? [[productId, url]] : [];
+      })));
+    };
     void loadStock(); const timer = window.setInterval(() => void loadStock(), 30_000); return () => window.clearInterval(timer);
   }, []);
 
@@ -167,7 +189,7 @@ export default function CheckoutPage() {
           {error && !mobileReady && <p className="form-error">{displayedError}</p>}
         </div>
 
-        <aside className="order-summary"><small>{t("summary", "ORDER SUMMARY")}</small><h2>{items.length} {t("items", items.length === 1 ? "item" : "items")}</h2>{items.length ? <>{items.map((item, index) => <div className="summary-item" key={`${item.id}-${index}`}><div className="summary-thumb">AQ</div><div><b>{item.name}</b><small>{item.size} · {(stock[item.id] ?? 0) > 0 ? `${stock[item.id]} ${t("available", "available")}` : t("out", "Out of stock")}</small></div><strong>₹{item.price}</strong></div>)}<div className="summary-totals"><div><span>{t("subtotal", "Subtotal")}</span><b>₹{subtotal}</b></div><div><span>{t("shipping", "Shipping")}</span><b>{shipping ? `₹${shipping}` : t("free", "FREE")}</b></div><div><span>{t("total", "Total")}</span><b>₹{total}</b></div></div></> : <p>{t("noItems", "No products in cart yet.")}</p>}<div className="summary-trust"><span>{t("stockCheck", "✓ Live stock check")}</span><span>{t("prepaid", "✓ Prepaid orders only")}</span><span>{t("adminDesk", "✓ Order appears in admin desk")}</span></div></aside>
+        <aside className="order-summary"><small>{t("summary", "ORDER SUMMARY")}</small><h2>{items.length} {t("items", items.length === 1 ? "item" : "items")}</h2>{items.length ? <>{items.map((item, index) => <div className="summary-item" key={`${item.id}-${index}`}><SummaryThumb src={photos[item.id]} /><div><b>{item.name}</b><small>{item.size} · {(stock[item.id] ?? 0) > 0 ? `${stock[item.id]} ${t("available", "available")}` : t("out", "Out of stock")}</small></div><strong>₹{item.price}</strong></div>)}<div className="summary-totals"><div><span>{t("subtotal", "Subtotal")}</span><b>₹{subtotal}</b></div><div><span>{t("shipping", "Shipping")}</span><b>{shipping ? `₹${shipping}` : t("free", "FREE")}</b></div><div><span>{t("total", "Total")}</span><b>₹{total}</b></div></div></> : <p>{t("noItems", "No products in cart yet.")}</p>}<div className="summary-trust"><span>{t("stockCheck", "✓ Live stock check")}</span><span>{t("prepaid", "✓ Prepaid orders only")}</span><span>{t("adminDesk", "✓ Order appears in admin desk")}</span></div></aside>
       </section>
     </main>
   );
