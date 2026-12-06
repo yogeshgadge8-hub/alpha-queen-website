@@ -1,6 +1,7 @@
 import type { RowDataPacket } from "mysql2/promise";
 import { database, ensureSchema } from "@/db/mysql";
 import { razorpayConfig } from "@/lib/razorpay";
+import { emptySales, reportRange, salesDay } from "@/lib/sales-report";
 
 export type AnalyticsSettings = {
   gstRate: number;
@@ -54,7 +55,8 @@ export async function updateAnalyticsSettings(value: unknown) {
   return settings;
 }
 
-export async function analyticsSnapshot() {
+export async function analyticsSnapshot(query = new URLSearchParams()) {
+  const range = reportRange(query);
   await ensureSchema();
   const [settings, orderResult, productResult] = await Promise.all([
     readSettings(),
@@ -83,7 +85,7 @@ export async function analyticsSnapshot() {
     const revenueBeforeGst = total / (1 + settings.gstRate / 100);
     const gateway = total * settings.gatewayRate / 100 * (1 + settings.gatewayGstRate / 100);
     const fixed = settings.packagingPerOrder + settings.courierPerOrder + settings.adsPerOrder + settings.softwarePerOrder + settings.otherPerOrder;
-    return { profit: revenueBeforeGst - productCost - gateway - fixed, productCost, missingCost };
+    return { profit: revenueBeforeGst - productCost - gateway - fixed, productCost, missingCost, gst: total - revenueBeforeGst, gateway };
   };
   const summarize = (list: OrderRow[]) => list.reduce((summary, order) => {
     const result = orderProfit(order);
@@ -92,10 +94,38 @@ export async function analyticsSnapshot() {
   }, { revenue: 0, netProfit: 0, productCost: 0, missingCostOrders: 0 });
   const lifetime = summarize(paid);
   const month = summarize(monthPaid);
+  const report = emptySales();
+  const days = new Map<string, ReturnType<typeof emptySales>>();
+  for (const order of orders) {
+    if (order.status === "cancelled") continue;
+    const date = salesDay(new Date(order.created_at));
+    if (date < range.from || date > range.to) continue;
+    const day = days.get(date) ?? emptySales();
+    days.set(date, day);
+    const paidOrder = order.payment_status === "paid";
+    const result = paidOrder ? orderProfit(order) : null;
+    for (const total of [report, day]) {
+      total.orders++;
+      if (!result) { total.pending++; continue; }
+      total.paid++;
+      total.revenue += Number(order.total);
+      total.gst += result.gst;
+      total.productCost += result.productCost;
+      total.gateway += result.gateway;
+      total.packaging += settings.packagingPerOrder;
+      total.courier += settings.courierPerOrder;
+      total.ads += settings.adsPerOrder;
+      total.software += settings.softwarePerOrder;
+      total.other += settings.otherPerOrder;
+      total.profit += result.profit;
+      total.missingCost += Number(result.missingCost);
+    }
+  }
   const availableStock = products.reduce((sum, product) => sum + Number(product.stock), 0);
   const inventoryCostValue = products.reduce((sum, product) => sum + Number(product.stock) * Number(product.purchase_cost), 0);
   return {
     generatedAt: new Date().toISOString(), settings,
+    report: { ...range, ...report, daily: [...days].sort(([a],[b]) => b.localeCompare(a)).map(([date, values]) => ({ date, ...values })) },
     totals: { totalOrders: orders.length, paidOrders: paid.length, pendingOrders: orders.filter((order) => order.payment_status === "pending" && order.status !== "cancelled").length,
       lifetimeRevenue: lifetime.revenue, lifetimeNetProfit: lifetime.netProfit, monthOrders: monthOrders.length, monthPaidOrders: monthPaid.length,
       monthRevenue: month.revenue, monthNetProfit: month.netProfit, availableStock, inventoryCostValue, missingCostOrders: month.missingCostOrders },
