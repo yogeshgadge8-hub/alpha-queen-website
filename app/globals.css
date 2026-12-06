@@ -468,7 +468,9 @@ footer a, footer p { font-size:9px; color:#bdb6ab; }
 .order-card-foot label { display:grid; gap:4px; }
 .order-card-foot select { min-width:120px; height:34px; padding:0 8px; border:1px solid #cfc7bc; background:#fff; font-size:8px; text-transform:capitalize; }
 .order-note { margin:13px 0 0; color:#766d63; font-size:8px; }
-.daily-order-summary { display:grid; grid-template-columns:repeat(3,1fr); margin:-30px -30px 25px; background:#34302b; color:#fff; }
+.daily-order-summary { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); margin:-30px -30px 25px; background:#34302b; color:#fff; }
+.order-print-help { margin:0 0 16px; color:#625c54; font-size:12px; }
+.order-filters button:disabled { opacity:.55; cursor:not-allowed; }
 .daily-order-summary>div { padding:16px 18px; border-right:1px solid #5a554e; }
 .daily-order-summary small { display:block; margin-bottom:7px; color:#bbb3a9; font-size:6.5px; letter-spacing:.8px; }
 .daily-order-summary b { font-size:18px; }
@@ -499,7 +501,7 @@ footer a, footer p { font-size:9px; color:#bdb6ab; }
   .order-filters { justify-content:flex-start; }
   .order-customer { grid-template-columns:1fr; }
   .checkout-success { padding:40px 25px; }
-  .daily-order-summary { grid-template-columns:1fr; margin:-22px -22px 22px; }
+  .daily-order-summary { grid-template-columns:repeat(2,minmax(0,1fr)); margin:-22px -22px 22px; }
   .product-modal { grid-template-columns:1fr; }.product-media-column { position:static; }.modal-info { padding:55px 24px 30px; }
 }
 
