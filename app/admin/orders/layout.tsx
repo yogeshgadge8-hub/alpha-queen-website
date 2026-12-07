@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { requireAdmin } from "@/db/admin-auth";
+import "./order-desk-screen.css";
 
 export const dynamic = "force-dynamic";
 

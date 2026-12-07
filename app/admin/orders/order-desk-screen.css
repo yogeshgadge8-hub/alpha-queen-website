@@ -1,0 +1,52 @@
+@media screen {
+  .orders-page .orders-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+    padding-bottom: 16px;
+  }
+  .orders-page .orders-toolbar h2 { font-size: 32px; font-weight: 800; }
+  .orders-page .orders-toolbar small,
+  .orders-page .orders-title > small { font-size: 12px; font-weight: 800; letter-spacing: .08em; }
+  .orders-page .order-filters { justify-content: flex-start; gap: 8px; }
+  .orders-page .order-filters button {
+    min-height: 44px;
+    padding: 8px 12px;
+    font-size: 14px;
+    font-weight: 750;
+    line-height: 1.25;
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  .orders-page .order-filters .print-button { color: #813820; }
+  .orders-page .order-filters button:disabled { opacity: 1; color: #655a50; background: #eee9e2; border-color: #aa9e91; }
+  .orders-page .order-filters button:focus-visible { outline: 2px solid #165438; outline-offset: 2px; }
+  .orders-page .daily-order-summary small { font-size: 13px; font-weight: 750; color: #f4eee7; letter-spacing: .025em; line-height: 1.35; }
+  .orders-page .daily-order-summary b { font-size: 26px; font-weight: 800; }
+  .orders-page .orders-alert { flex-wrap: wrap; gap: 8px 14px; }
+  .orders-page .orders-alert b { font-size: 12px; font-weight: 800; }
+  .orders-page .orders-alert span,
+  .orders-page .orders-toolbar p,
+  .orders-page .orders-title p,
+  .orders-page .order-print-help,
+  .orders-page .orders-empty,
+  .orders-page .order-note { font-size: 14px; font-weight: 600; color: #554b41; line-height: 1.5; }
+  .orders-page .orders-empty b { font-weight: 800; }
+  .orders-page .order-card-head { flex-wrap: wrap; }
+  .orders-page .order-card-head h3 { font-size: 19px; overflow-wrap: anywhere; }
+  .orders-page .order-card-head small,
+  .orders-page .order-customer small,
+  .orders-page .order-card-foot small,
+  .orders-page .order-form-grid label > span { font-size: 12px; font-weight: 750; color: #554b41; }
+  .orders-page .order-customer b,
+  .orders-page .order-customer a,
+  .orders-page .order-customer p,
+  .orders-page .order-items > div { font-size: 14px; overflow-wrap: anywhere; }
+  .orders-page .order-items .order-total { font-size: 17px; }
+  .orders-page .order-card-foot,
+  .orders-page .order-actions { flex-wrap: wrap; }
+  .orders-page .order-actions > button,
+  .orders-page .order-card-foot select { height: auto; min-height: 44px; font-size: 13px; font-weight: 750; }
+  .orders-page .source,
+  .orders-page .order-card-foot > span { font-size: 12px; font-weight: 750; }
+}
