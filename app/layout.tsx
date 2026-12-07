@@ -7,6 +7,13 @@ import "./globals.css";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
+const storePreview = {
+  url: "/alpha-queen-catalogue-studio.jpg",
+  width: 1200,
+  height: 630,
+  alt: "Eight Alpha Queen products: Vitamin C Face Wash, Skin Up Serum, De Pigment Serum, moisturizer, sunscreen, Multani Mitti Soap, herbal hair oil and rice water shampoo",
+};
+
 export const metadata: Metadata = {
   metadataBase: new URL("https://alphaqueenofficial.com"),
   applicationName: "Alpha Queen Cosmetics",
@@ -25,13 +32,13 @@ export const metadata: Metadata = {
     title: "Alpha Queen Cosmetics",
     description: "Everyday beauty, made for your glow.",
     type: "website",
-    images: [{ url: "/og.png", width: 1731, height: 909, alt: "Alpha Queen Cosmetics collection" }],
+    images: [storePreview],
   },
   twitter: {
     card: "summary_large_image",
     title: "Alpha Queen Cosmetics",
     description: "Everyday beauty, made for your glow.",
-    images: ["/og.png"],
+    images: [storePreview],
   },
 };
 
