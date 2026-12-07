@@ -1,26 +1,16 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 
 type CalculatorProduct = { id: string; name: string; price: number; sampleCost: number; active?: boolean };
 
-const sampleCosts: Record<string, number> = {
-  "Royal Oat Body Wash": 165,
-  "Vitamin Glow Face Wash": 135,
-  "Coffee Polish Body Scrub": 185,
-  "Aqua Calm Body Wash": 155,
-  "Berry Bright Face Wash": 145,
-  "Sandal Smooth Scrub": 205,
-};
-
-const fallbackCatalog: CalculatorProduct[] = [
-  { id: "sample-1", name: "Royal Oat Body Wash", price: 399, sampleCost: 165 },
-  { id: "sample-2", name: "Vitamin Glow Face Wash", price: 299, sampleCost: 135 },
-  { id: "sample-3", name: "Coffee Polish Body Scrub", price: 449, sampleCost: 185 },
-  { id: "sample-4", name: "Aqua Calm Body Wash", price: 379, sampleCost: 155 },
-  { id: "sample-5", name: "Berry Bright Face Wash", price: 329, sampleCost: 145 },
-  { id: "sample-6", name: "Sandal Smooth Scrub", price: 499, sampleCost: 205 },
-];
+const legacyDemos = new Map([
+  [1, "Royal Oat Body Wash"],
+  [4, "Aqua Calm Body Wash"],
+  [5, "Berry Bright Face Wash"],
+  [6, "Sandal Smooth Scrub"],
+]);
 
 type Inputs = {
   sellingPrice: number;
@@ -41,11 +31,11 @@ type Inputs = {
 };
 
 const initialInputs: Inputs = {
-  sellingPrice: 499,
+  sellingPrice: 0,
   discount: 0,
   shippingCharged: 0,
   gstRate: 18,
-  productCost: 165,
+  productCost: 0,
   packaging: 25,
   courierCost: 75,
   gatewayRate: 2,
@@ -77,8 +67,8 @@ function NumberField({ label, value, onChange, suffix = "₹", hint }: { label: 
 }
 
 export default function ProfitCalculator() {
-  const [catalog, setCatalog] = useState<CalculatorProduct[]>(fallbackCatalog);
-  const [productId, setProductId] = useState(fallbackCatalog[0].id);
+  const [catalog, setCatalog] = useState<CalculatorProduct[]>([]);
+  const [productId, setProductId] = useState("manual");
   const [manualProductName, setManualProductName] = useState("");
   const [catalogMessage, setCatalogMessage] = useState("Loading products from admin catalog…");
   const [inputs, setInputs] = useState<Inputs>(initialInputs);
@@ -96,20 +86,22 @@ export default function ProfitCalculator() {
         }
         const data = await response.json() as { products?: Array<{ id: number; name: string; price: number; purchaseCost?: number; active?: boolean }>; error?: string };
         if (!response.ok) throw new Error(data.error ?? "Unable to load products");
-        const products = (data.products ?? []).map((product) => ({
+        const products = (data.products ?? []).filter((product) =>
+          product.active !== false || legacyDemos.get(product.id) !== product.name,
+        ).map((product) => ({
           id: String(product.id),
           name: product.name,
           price: Number(product.price),
-          sampleCost: Number(product.purchaseCost ?? sampleCosts[product.name] ?? 0),
+          sampleCost: Number(product.purchaseCost ?? 0),
           active: product.active,
         }));
         if (!products.length) throw new Error("No catalog products found");
         setCatalog(products);
         setProductId(products[0].id);
         setInputs((current) => ({ ...current, sellingPrice: products[0].price, productCost: products[0].sampleCost }));
-        setCatalogMessage(includesInactive ? `${products.length} admin products loaded, including inactive drafts.` : `${products.length} live products loaded. Sign in as admin to include inactive drafts.`);
+        setCatalogMessage(includesInactive ? `${products.length} catalog products loaded.` : `${products.length} live products loaded. Sign in as admin to load purchase costs.`);
       } catch (error) {
-        setCatalogMessage(`${error instanceof Error ? error.message : "Unable to load products"}. Sample products are shown; Manual product is still available.`);
+        setCatalogMessage(`${error instanceof Error ? error.message : "Unable to load products"}. Manual calculation is available.`);
       }
     };
     void loadCatalog();
@@ -162,8 +154,8 @@ export default function ProfitCalculator() {
   return (
     <main className="calculator-page">
       <header className="calculator-header">
-        <a href="/" className="calculator-brand">ALPHA QUEEN<span>seller tools</span></a>
-        <div><span className="calc-private">PRIVATE COSTING TOOL</span><a href="/">← Back to store</a></div>
+        <Link href="/" className="calculator-brand">ALPHA QUEEN<span>seller tools</span></Link>
+        <div><span className="calc-private">PRIVATE COSTING TOOL</span><Link href="/">← Back to store</Link></div>
       </header>
 
       <section className="calculator-intro">
@@ -173,7 +165,7 @@ export default function ProfitCalculator() {
 
       <section className="calculator-shell">
         <div className="calculator-inputs">
-          <div className="calc-panel-head"><div><span>01</span><h2>Product & selling price</h2></div><button onClick={reset}>Reset sample</button></div>
+          <div className="calc-panel-head"><div><span>01</span><h2>Product & selling price</h2></div><button onClick={reset}>Reset calculator</button></div>
           <label className="product-picker"><span>Alpha Queen product</span><select value={productId} onChange={(event) => selectProduct(event.target.value)}>{catalog.map((product) => <option value={product.id} key={product.id}>{product.name} — ₹{product.price}{product.active === false ? " (inactive draft)" : ""}</option>)}<option value="manual">＋ Manual product / custom calculation</option></select>{productId === "manual" && <input className="manual-product-name" value={manualProductName} onChange={(event) => setManualProductName(event.target.value)} placeholder="Enter product name, variant or combo" />}<small>{catalogMessage} Purchase cost invoiceनुसार खाली manually भरा.</small></label>
           <div className="calc-grid calc-grid--three">
             <NumberField label="MRP / selling price" value={inputs.sellingPrice} onChange={(value) => update("sellingPrice", value)} hint="GST inclusive" />
