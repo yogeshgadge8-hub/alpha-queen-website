@@ -8,10 +8,10 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 const storePreview = {
-  url: "/alpha-queen-catalogue-studio.jpg",
-  width: 1200,
-  height: 630,
-  alt: "Eight Alpha Queen products: Vitamin C Face Wash, Skin Up Serum, De Pigment Serum, moisturizer, sunscreen, Multani Mitti Soap, herbal hair oil and rice water shampoo",
+  url: "/alpha-queen-botanical-care-collection.png",
+  width: 1731,
+  height: 909,
+  alt: "Alpha Queen Cosmetics premium skin and hair care collection",
 };
 
 export const metadata: Metadata = {
