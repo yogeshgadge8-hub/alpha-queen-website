@@ -11,13 +11,13 @@ type Label = { awb?: string; file?: File };
 type BatchRow = { order: PrintOrder; awb: string };
 const money = (value: number) => `₹${value.toFixed(2)}`;
 const styles = `
-  @page { size: A5 portrait; margin: 9mm; }
+  @page { size: 100mm 180mm; margin: 5mm; }
   * { box-sizing: border-box; }
-  body { margin:0; font:10pt/1.35 Arial,sans-serif; color:#111; background:white; }
+  body { margin:0; font:9.5pt/1.3 Arial,sans-serif; color:#000; background:white; }
   section { overflow-wrap:anywhere; }
   section + section { break-before:page; }
-  h1 { margin:0; font-size:19pt; }
-  h2 { margin:0; font-size:15pt; }
+  h1 { margin:0; font-size:16pt; }
+  h2 { margin:0; font-size:13pt; }
   p { margin:2mm 0; }
   .reference { border-block:1pt solid; padding:3mm 0; margin:4mm 0; }
   table { width:100%; border-collapse:collapse; }
@@ -30,9 +30,9 @@ const styles = `
   .totals div { display:flex; justify-content:space-between; gap:2mm; }
 `;
 
-function printA5(contents: HTMLDivElement, title: string) {
+function printThermalReceipt(contents: HTMLDivElement, title: string) {
   const frame = document.createElement("iframe");
-  frame.title = "A5 receipt print preview";
+  frame.title = "100 × 180 mm thermal receipt print preview";
   frame.style.cssText = "position:fixed;width:0;height:0;border:0;";
   document.body.append(frame);
   const target = frame.contentWindow;
@@ -69,9 +69,9 @@ export function PrintOrderReceipt({ order }: { order: PrintOrder }) {
     <button type="button" onClick={() => {
       if (!contents.current) return;
       setError("");
-      try { printA5(contents.current, `${order.id}-receipt-A5`); }
+      try { printThermalReceipt(contents.current, `${order.id}-receipt-100x180`); }
       catch (caught) { setError(caught instanceof Error ? caught.message : "Could not print."); }
-    }}>Print A5 receipt</button>
+    }}>Print receipt (10 × 18 cm)</button>
     {error && <span role="alert">{error}</span>}
     <div ref={contents} hidden><Receipt order={order} /></div>
   </>;
@@ -140,7 +140,7 @@ export function ParcelPrint({ orders }: { orders: PrintOrder[] }) {
   function print() {
     if (!batch || !contents.current) return;
     setError("");
-    try { printA5(contents.current, `${batch.name}-receipts-A5`); }
+    try { printThermalReceipt(contents.current, `${batch.name}-receipts-100x180`); }
     catch (caught) { setError(caught instanceof Error ? caught.message : "Could not print."); }
   }
 
@@ -168,7 +168,7 @@ export function ParcelPrint({ orders }: { orders: PrintOrder[] }) {
       <p><strong>Same print order for both printers.</strong> Match each label to the AWB on the receipt, not the customer name.</p>
       <ol>{batch.rows.map(({ order, awb }) => <li key={order.id}>{order.id} · AWB {awb}</li>)}</ol>
       <button type="button" className="primary" onClick={download}>Download AWB labels (4×6)</button>{" "}
-      <button type="button" className="primary" onClick={print}>Print / save receipts (A5)</button>{" "}
+      <button type="button" className="primary" onClick={print}>Print / save receipts (10 × 18 cm)</button>{" "}
       <button type="button" onClick={() => { setBatch(undefined); setError(""); }}>Edit batch</button>
     </>}
     {error && <p role="alert">{error}</p>}
