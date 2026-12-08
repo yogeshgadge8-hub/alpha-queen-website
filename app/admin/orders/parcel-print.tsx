@@ -30,6 +30,53 @@ const styles = `
   .totals div { display:flex; justify-content:space-between; gap:2mm; }
 `;
 
+function printA5(contents: HTMLDivElement, title: string) {
+  const frame = document.createElement("iframe");
+  frame.title = "A5 receipt print preview";
+  frame.style.cssText = "position:fixed;width:0;height:0;border:0;";
+  document.body.append(frame);
+  const target = frame.contentWindow;
+  const doc = frame.contentDocument;
+  if (!target || !doc) { frame.remove(); throw new Error("Could not open the print preview."); }
+  doc.title = title;
+  const style = doc.createElement("style");
+  style.textContent = styles;
+  doc.head.append(style);
+  doc.body.append(...Array.from(contents.children, (section) => doc.importNode(section, true)));
+  target.addEventListener("afterprint", () => frame.remove(), { once: true });
+  try { target.focus(); target.print(); }
+  catch { frame.remove(); throw new Error("Could not print. Try again from desktop Chrome."); }
+}
+
+function Receipt({ order, awb, sequence }: { order: PrintOrder; awb?: string; sequence?: string }) {
+  return <section>
+    <h1>ALPHA QUEEN</h1><p>PAID ORDER RECEIPT · NOT A GST TAX INVOICE</p>
+    <div className="reference">
+      <h2>{order.id}</h2>
+      {awb && <p><strong>AWB: {awb}</strong>{sequence && ` · ${sequence}`}</p>}
+      <p>{new Date(order.createdAt).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })}</p>
+    </div>
+    <p><strong>{order.customerName}</strong><br />{order.addressLine1}, {order.addressLine2}{order.landmark ? `, ${order.landmark}` : ""}<br />{order.city}, {order.state} — {order.pincode}</p>
+    <table><thead><tr><th>Product</th><th>Qty</th><th>Unit</th><th>Amount</th></tr></thead><tbody>{order.items.map((item, index) => <tr key={index}><td>{item.name}</td><td>{item.qty}</td><td>{money(item.price)}</td><td>{money(item.price * item.qty)}</td></tr>)}</tbody></table>
+    <div className="totals"><div><span>Subtotal</span><span>{money(order.subtotal)}</span></div><div><span>Shipping</span><span>{money(order.shipping)}</span></div><div><strong>Paid total</strong><strong>{money(order.total)}</strong></div></div>
+  </section>;
+}
+
+export function PrintOrderReceipt({ order }: { order: PrintOrder }) {
+  const contents = useRef<HTMLDivElement>(null);
+  const [error, setError] = useState("");
+  return <>
+    <button type="button" onClick={() => {
+      if (!contents.current) return;
+      setError("");
+      try { printA5(contents.current, `${order.id}-receipt-A5`); }
+      catch (caught) { setError(caught instanceof Error ? caught.message : "Could not print."); }
+    }}>Print A5 receipt</button>
+    {error && <span role="alert">{error}</span>}
+    <div ref={contents} hidden><Receipt order={order} /></div>
+  </>;
+}
+
 export function ParcelPrint({ orders }: { orders: PrintOrder[] }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [labels, setLabels] = useState<Record<string, Label>>({});
@@ -93,21 +140,8 @@ export function ParcelPrint({ orders }: { orders: PrintOrder[] }) {
   function print() {
     if (!batch || !contents.current) return;
     setError("");
-    const frame = document.createElement("iframe");
-    frame.title = "A5 receipt print preview";
-    frame.style.cssText = "position:fixed;width:0;height:0;border:0;";
-    document.body.append(frame);
-    const target = frame.contentWindow;
-    const doc = frame.contentDocument;
-    if (!target || !doc) { frame.remove(); setError("Could not open the print preview."); return; }
-    doc.title = `${batch.name}-receipts-A5`;
-    const style = doc.createElement("style");
-    style.textContent = styles;
-    doc.head.append(style);
-    doc.body.append(...Array.from(contents.current.children, (section) => doc.importNode(section, true)));
-    target.addEventListener("afterprint", () => frame.remove(), { once: true });
-    try { target.focus(); target.print(); }
-    catch { frame.remove(); setError("Could not print. Try again from desktop Chrome."); }
+    try { printA5(contents.current, `${batch.name}-receipts-A5`); }
+    catch (caught) { setError(caught instanceof Error ? caught.message : "Could not print."); }
   }
 
   return <details className="order-print-help no-print">
@@ -139,16 +173,7 @@ export function ParcelPrint({ orders }: { orders: PrintOrder[] }) {
     </>}
     {error && <p role="alert">{error}</p>}
     <div ref={contents} hidden>
-      {batch?.rows.map(({ order, awb }, i) => <section key={order.id}>
-        <h1>ALPHA QUEEN</h1><p>PAID ORDER RECEIPT · NOT A GST TAX INVOICE</p>
-        <div className="reference">
-          <h2>{order.id}</h2><p><strong>AWB: {awb}</strong> · Parcel {i + 1} of {batch.rows.length}</p>
-          <p>{new Date(order.createdAt).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })}</p>
-        </div>
-        <p><strong>{order.customerName}</strong><br />{order.addressLine1}, {order.addressLine2}{order.landmark ? `, ${order.landmark}` : ""}<br />{order.city}, {order.state} — {order.pincode}</p>
-        <table><thead><tr><th>Product</th><th>Qty</th><th>Unit</th><th>Amount</th></tr></thead><tbody>{order.items.map((item, index) => <tr key={index}><td>{item.name}</td><td>{item.qty}</td><td>{money(item.price)}</td><td>{money(item.price * item.qty)}</td></tr>)}</tbody></table>
-        <div className="totals"><div><span>Subtotal</span><span>{money(order.subtotal)}</span></div><div><span>Shipping</span><span>{money(order.shipping)}</span></div><div><strong>Paid total</strong><strong>{money(order.total)}</strong></div></div>
-      </section>)}
+      {batch?.rows.map(({ order, awb }, i) => <Receipt key={order.id} order={order} awb={awb} sequence={`Parcel ${i + 1} of ${batch.rows.length}`} />)}
     </div>
   </details>;
 }
