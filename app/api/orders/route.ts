@@ -3,7 +3,8 @@ import { currentAdmin } from "@/db/admin-auth";
 import { razorpayConfig, razorpayRequest, type RazorpayOrder } from "@/lib/razorpay";
 import { readCart } from "@/lib/whatsapp-cart";
 import { createOrderBrowserToken, orderBrowserHash, orderBrowserToken, setOrderBrowserCookie } from "@/lib/order-view";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
+import { deliverPlacedOrderEmail } from "@/lib/order-mail";
 
 export const dynamic = "force-dynamic";
 
@@ -71,6 +72,10 @@ export async function POST(request: Request) {
       const order = await createOrder({ ...input, source: cart?.source ?? "website", note: "" }, createGatewayOrder, cart?.orderId, orderBrowserHash(token));
       const response = NextResponse.json({ order: { id: order.id }, checkout: { key: config.keyId, ...gatewayOrder } }, { status: 201 });
       setOrderBrowserCookie(response, token);
+      after(async () => {
+        try { await deliverPlacedOrderEmail(order.id); }
+        catch { console.error("Order received email failed", order.id); }
+      });
       return response;
     } catch (error) {
       if ((error as { code?: string }).code === "ER_DUP_ENTRY") {

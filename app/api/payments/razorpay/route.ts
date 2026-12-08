@@ -1,4 +1,6 @@
 import { confirmOrderPayment, findRazorpayOrder } from "@/db/orders";
+import { after } from "next/server";
+import { deliverPaidOrderEmail } from "@/lib/order-mail";
 import { razorpayConfig, razorpayRequest, validSignature, type RazorpayPayment } from "@/lib/razorpay";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +31,12 @@ export async function POST(request: Request) {
       return Response.json({ error: "Payment verification failed" }, { status: 400 });
     }
     if (payment.status === "authorized") return Response.json({ pending: true, id }, { status: 202 });
-    return Response.json({ id, ...await confirmOrderPayment(id, payment) });
+    const confirmation = await confirmOrderPayment(id, payment);
+    after(async () => {
+      try { await deliverPaidOrderEmail(id); }
+      catch { console.error("Order confirmation email failed", id); }
+    });
+    return Response.json({ id, ...confirmation });
   } catch {
     return Response.json({ error: "Could not verify payment yet. Contact support before paying again." }, { status: 503 });
   }

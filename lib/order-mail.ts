@@ -2,14 +2,48 @@ import nodemailer from "nodemailer";
 import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import { database } from "@/db/mysql";
 
-const sender = "care@alphaqueenofficial.com";
+const sender = process.env.SMTP_FROM || "care@alphaqueenofficial.com";
 
 function smtpTransport(password: string) {
+  const port = Number(process.env.SMTP_PORT || 465);
   return nodemailer.createTransport({
-    host: "smtp.hostinger.com", port: 465, secure: true,
-    auth: { user: sender, pass: password },
+    host: process.env.SMTP_HOST || "smtp.hostinger.com", port, secure: port === 465, requireTLS: port !== 465,
+    auth: { user: process.env.SMTP_USER || sender, pass: password },
     connectionTimeout: 5000, greetingTimeout: 5000, socketTimeout: 8000,
   });
+}
+
+export async function deliverPlacedOrderEmail(orderId: string) {
+  const password = process.env.SMTP_PASSWORD;
+  if (process.env.RAZORPAY_MODE !== "live" || process.env.ORDER_EMAIL_ENABLED !== "true" || !password) return;
+  const db = database();
+  await db.query(`CREATE TABLE IF NOT EXISTS order_placed_mail (
+    order_id VARCHAR(40) PRIMARY KEY,
+    status ENUM('sending','sent','failed') NOT NULL,
+    updated_at DATETIME(3) NOT NULL
+  ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
+  const [claim] = await db.execute<ResultSetHeader>(`INSERT IGNORE INTO order_placed_mail (order_id, status, updated_at)
+    SELECT o.id, 'sending', UTC_TIMESTAMP(3) FROM orders o JOIN order_confirmation_mail m ON m.order_id = o.id
+    WHERE o.id = ? AND o.payment_status = 'pending' AND o.status <> 'cancelled'`, [orderId]);
+  if (!claim.affectedRows) return;
+  let status = "failed";
+  try {
+    const [rows] = await db.execute<(RowDataPacket & { recipient: string; total: number })[]>(`SELECT m.recipient, o.total
+      FROM orders o JOIN order_confirmation_mail m ON m.order_id = o.id
+      WHERE o.id = ? AND o.payment_status = 'pending' AND o.status <> 'cancelled'`, [orderId]);
+    if (!rows[0]) return;
+    const result = await smtpTransport(password).sendMail({
+      from: { name: "Alpha Queen Cosmetics", address: sender },
+      to: { name: "", address: rows[0].recipient },
+      subject: `Alpha Queen – Order ${orderId} received`,
+      messageId: `<placed.${orderId}@alphaqueenofficial.com>`,
+      text: `We received order ${orderId} for ₹${Number(rows[0].total)}. Payment has not been confirmed at the time of this email. If you have already paid, do not pay again. We will notify you separately after payment verification.`,
+    });
+    if (!result.accepted.length) throw new Error("The mail server did not accept the message");
+    status = "sent";
+  } finally {
+    await db.execute("UPDATE order_placed_mail SET status = ?, updated_at = UTC_TIMESTAMP(3) WHERE order_id = ?", [status, orderId]);
+  }
 }
 
 export async function testOrderEmail() {
