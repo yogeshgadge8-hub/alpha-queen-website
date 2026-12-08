@@ -5,6 +5,7 @@ import type { RowDataPacket } from "mysql2/promise";
 import { cookies, headers } from "next/headers";
 import { customerLanguageEnabled, resolveCustomerLocale, storefrontLocaleCookie } from "@/lib/storefront-locale";
 import { customerMessage } from "@/lib/customer-messages";
+import { whatsAppOrderHelp } from "@/lib/order-support";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Your Orders | Alpha Queen", robots: { index: false, follow: false } };
@@ -57,6 +58,7 @@ export default async function YourOrdersPage() {
             <p>{new Intl.DateTimeFormat(`${locale}-IN`, { dateStyle: "medium", timeZone: "Asia/Kolkata" }).format(order.created_at)} · {order.payment_status === "paid" ? t("paid", "Paid") : t("paymentPending", "Payment pending")} · ₹{Number(order.total).toLocaleString("en-IN")}</p>
             <ul>{items.map((item, i) => <li key={i}>{item.qty} × {item.name}</li>)}</ul>
             <h3>{t("orderStatus", "Order status")}: {statusLabel(order.status)}</h3>
+            <p><a href={whatsAppOrderHelp(order.id)} target="_blank" rel="noopener noreferrer">Ask about this order on WhatsApp</a></p>
             {order.payment_status === "paid" && order.status === "new" && <p>{t("checkingFulfilment", "Payment received. We’re checking fulfilment before confirming your order.")}</p>}
             {order.status !== "cancelled" && <ol className="your-order-progress">{steps.map((step, i) => <li key={step} aria-current={index === i ? "step" : undefined} data-complete={i <= index}>{statusLabel(step)}</li>)}</ol>}
           </article>;

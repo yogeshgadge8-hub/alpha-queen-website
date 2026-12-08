@@ -6,6 +6,8 @@ import { customerLanguageEnabled, resolveCustomerLocale, storefrontLocaleCookie,
 import { customerMessage } from "@/lib/customer-messages";
 import { isStorefrontCategory, products, type Product } from "@/lib/catalog";
 import { productCover } from "@/lib/product-cover";
+import { guestCartKey, readGuestCart } from "@/lib/guest-cart";
+import { whatsAppOrderHelp } from "@/lib/order-support";
 
 type CheckoutCatalog = { products?: Product[]; catalog?: { productId: number; stock: number; media?: { type: string; url: string }[] }[] };
 
@@ -41,7 +43,7 @@ export default function CheckoutPage() {
   const [mobile, setMobile] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
   const [whatsappCart, setWhatsappCart] = useState<string | undefined>();
-  const [mobileReady, setMobileReady] = useState(false);
+  const [fromGuestCart, setFromGuestCart] = useState(false);
   const [address, setAddress] = useState<Address>(blankAddress);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -62,8 +64,9 @@ export default function CheckoutPage() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const raw = params.get("items") ?? "";
+    const raw = params.get("items");
     const token = params.get("wa");
+    setFromGuestCart(token === null && (raw === null || params.get("from") === "cart"));
     setWhatsappCart(token ?? undefined);
     void fetch("/api/payments/razorpay", { cache: "no-store" })
       .then(async (response) => { if (response.ok) setGateway(await response.json()); })
@@ -77,7 +80,7 @@ export default function CheckoutPage() {
         })
         .catch((error: Error) => setError(error.message));
     } else {
-      setIds(raw.split(",").map(Number).filter((id) => Number.isInteger(id) && id > 0));
+      setIds(raw === null ? readGuestCart() : raw.split(",").map(Number).filter((id) => Number.isSafeInteger(id) && id > 0).slice(0, 100));
     }
     const loadStock = async () => {
       const response = await fetch("/api/catalog", { cache: "no-store" });
@@ -91,7 +94,8 @@ export default function CheckoutPage() {
         return url ? [[productId, url]] : [];
       })));
     };
-    void loadStock(); const timer = window.setInterval(() => void loadStock(), 30_000); return () => window.clearInterval(timer);
+    const refresh = () => void loadStock().catch(() => {});
+    refresh(); const timer = window.setInterval(refresh, 30_000); return () => window.clearInterval(timer);
   }, []);
 
   const items = useMemo(() => ids.map((id) => storeProducts.find((product) => product.id === id)).filter((product): product is Product => Boolean(product)), [ids, storeProducts]);
@@ -101,10 +105,11 @@ export default function CheckoutPage() {
   const cartCounts = ids.reduce<Record<number, number>>((counts, id) => ({ ...counts, [id]: (counts[id] ?? 0) + 1 }), {});
   const insufficientStock = Object.entries(cartCounts).some(([id, quantity]) => (stock[Number(id)] ?? 0) < quantity);
 
-  const continueWithMobile = () => {
-    const clean = mobile.replace(/\D/g, "").slice(-10);
-    if (clean.length !== 10) { setError("Enter a valid 10-digit mobile number"); return; }
-    setMobile(clean); setError(""); setMobileReady(true);
+  const clearPurchasedCart = () => {
+    if (!fromGuestCart) return;
+    try {
+      if (JSON.stringify(readGuestCart()) === JSON.stringify(ids)) localStorage.removeItem(guestCartKey);
+    } catch { /* Payment success does not depend on browser storage. */ }
   };
 
   const update = (key: keyof Address, value: string) => setAddress((current) => ({ ...current, [key]: value }));
@@ -112,6 +117,8 @@ export default function CheckoutPage() {
   const placeOrder = async (event: FormEvent) => {
     event.preventDefault(); setSubmitting(true); setError("");
     try {
+      if (!/^\d{10}$/.test(mobile)) throw new Error("Enter a valid 10-digit mobile number");
+      if (items.length !== ids.length || !items.length) throw new Error("One or more products are unavailable. Return to the cart to review it.");
       if (insufficientStock) throw new Error("One or more products are out of stock or do not have enough quantity");
       const Razorpay = (window as RazorpayWindow).Razorpay;
       if (!gateway.enabled || !Razorpay) throw new Error("Online payments are unavailable. Please try again later.");
@@ -121,6 +128,7 @@ export default function CheckoutPage() {
       }) });
       const data = await response.json() as { order?: { id: string }; checkout?: CheckoutDetails; paid?: boolean; needsStockReview?: boolean; error?: string };
       if (response.ok && data.order && data.paid) {
+        clearPurchasedCart();
         setPaymentState(data.needsStockReview ? "stock-review" : "confirmed");
         setOrderId(data.order.id);
         setSubmitting(false);
@@ -163,6 +171,7 @@ export default function CheckoutPage() {
       if (attempt < 3) await new Promise((resolve) => window.setTimeout(resolve, 1800));
     }
     setPaymentState(result);
+    if (result !== "pending") clearPurchasedCart();
     setOrderId(reference);
     setSubmitting(false);
   }
@@ -172,7 +181,7 @@ export default function CheckoutPage() {
     <h1>{paymentState === "confirmed" ? t("thanks", "Thank you.") : paymentState === "stock-review" ? t("checkingOrder", "We’re checking your order.") : t("checkingPayment", "We’re checking your payment.")}</h1>
     <p>{t("reference", "Your order reference is")} <b>{orderId}</b>.</p>
     {paymentState !== "confirmed" && <p>{t("keepReference", "Keep this reference and ")}<a href="mailto:care@alphaqueenofficial.com">{t("support", "contact support")}</a>{locale === "en" ? " before attempting another payment." : "."}</p>}
-    <div><a className="primary" href={`/your-orders#${encodeURIComponent(orderId)}`}>{t("track", "View & track order")}</a><a href="/#shop">{t("continueShop", "Continue shopping")}</a></div>
+    <div><a className="primary" href={`/your-orders#${encodeURIComponent(orderId)}`}>{t("track", "View & track order")}</a><a href={whatsAppOrderHelp(orderId)} target="_blank" rel="noopener noreferrer">Ask about this order on WhatsApp</a><a href="/#shop">{t("continueShop", "Continue shopping")}</a></div>
   </section></main>;
 
   return (
@@ -181,12 +190,11 @@ export default function CheckoutPage() {
       <header className="checkout-header"><a href="/" className="logo">ALPHA QUEEN<span>cosmetics</span></a><div><b>{t("secure", "Secure prepaid checkout")}</b><small>{t("noCod", "COD is not available")}</small></div></header>
       <section className="checkout-shell">
         <div className="checkout-flow">
-          <div className="checkout-section"><span className="checkout-step">01</span><div className="checkout-section-head"><small>{t("mobileLogin", "MOBILE LOGIN")}</small><h2>{t("mobileHeading", "Continue with your mobile number")}</h2><p>{t("mobileNote", "OTP provider is not connected yet. Until activation, the number format is checked and used for the order record.")}</p></div><div className="mobile-entry"><span>+91</span><input aria-label={t("mobileField", "Mobile number")} inputMode="numeric" maxLength={10} placeholder={t("mobileField", "10-digit mobile number")} value={mobile} onChange={(event) => { setMobile(event.target.value.replace(/\D/g, "")); setMobileReady(false); }} /><button type="button" onClick={continueWithMobile}>{mobileReady ? t("accepted", "Number accepted ✓") : t("continue", "Continue")}</button></div><div className="integration-note">{t("otp", "OTP SMS provider not connected yet—no OTP is being sent.")}</div></div>
 
-          {mobileReady && items.length > 0 && <form className="checkout-section" onSubmit={placeOrder}><span className="checkout-step">02</span><div className="checkout-section-head"><small>{t("delivery", "DELIVERY ADDRESS")}</small><h2>{t("where", "Where should we deliver?")}</h2><p>{t("required", "Fields marked * are required for courier booking and invoice details.")}</p></div><div className="address-grid"><label className="wide"><span>{t("name", "Full name *")}</span><input required value={address.customerName} onChange={(event) => update("customerName", event.target.value)} /></label><label className="wide"><span>{t("email", "Email for order confirmation *")}</span><input required type="email" autoComplete="email" maxLength={254} value={customerEmail} onChange={(event) => setCustomerEmail(event.target.value)} /></label><label className="wide"><span>{t("house", "Flat / house / building *")}</span><input required value={address.addressLine1} onChange={(event) => update("addressLine1", event.target.value)} /></label><label className="wide"><span>{t("street", "Area / street *")}</span><input required value={address.addressLine2} onChange={(event) => update("addressLine2", event.target.value)} /></label><label className="wide"><span>{t("landmark", "Landmark")}</span><input value={address.landmark} onChange={(event) => update("landmark", event.target.value)} /></label><label><span>{t("pin", "PIN code *")}</span><input required inputMode="numeric" minLength={6} maxLength={6} value={address.pincode} onChange={(event) => update("pincode", event.target.value.replace(/\D/g, ""))} /></label><label><span>{t("city", "City *")}</span><input required value={address.city} onChange={(event) => update("city", event.target.value)} /></label><label><span>{t("state", "State *")}</span><input required value={address.state} onChange={(event) => update("state", event.target.value)} /></label></div>{insufficientStock && <p className="form-error">{t("stockError", "One or more products are out of stock or the requested quantity is unavailable.")}</p>}<label className="policy-check"><input type="checkbox" required checked={policyAccepted} onChange={(event) => setPolicyAccepted(event.target.checked)} /><span>{t("policyBefore", "I agree that confirmed orders ordinarily cannot be cancelled and cosmetics have no change-of-mind return/refund. Damaged, defective or wrong products remain covered by the ")}<a href="/policies" target="_blank">{t("policy", "Return & Refund Policy")}</a>.</span></label>{error && <p className="form-error">{displayedError}</p>}<button className="primary checkout-submit" disabled={submitting || !policyAccepted || insufficientStock || !gatewayLoaded}>{submitting ? t("processingPay", "Processing payment…") : insufficientStock ? t("stockUnavailable", "Stock unavailable") : !gateway.enabled ? t("paymentsUnavailable", "Payments unavailable") : !gatewayLoaded ? t("loadingGateway", "Loading Razorpay…") : `${t("pay", "Pay")} ₹${total} →`}</button><small className="checkout-disclaimer">{gateway.testMode ? t("testMode", "Razorpay test mode. No real money is charged.") : t("secureGateway", "Secure prepaid payment via Razorpay.")}</small></form>}
+          {items.length > 0 && <form className="checkout-section" onSubmit={placeOrder}><span className="checkout-step">01</span><div className="checkout-section-head"><small>{t("delivery", "DELIVERY ADDRESS")}</small><h2>{t("where", "Where should we deliver?")}</h2><p>{t("required", "No login or OTP needed. Enter your contact and delivery details.")}</p></div><div className="address-grid"><label className="wide"><span>{t("mobileField", "Mobile number *")}</span><input required type="tel" inputMode="numeric" autoComplete="tel-national" pattern="[0-9]{10}" maxLength={10} placeholder="10-digit mobile number" value={mobile} onChange={(event) => setMobile(event.target.value.replace(/\D/g, ""))} /></label><label className="wide"><span>{t("name", "Full name *")}</span><input required value={address.customerName} onChange={(event) => update("customerName", event.target.value)} /></label><label className="wide"><span>{t("email", "Email for order confirmation *")}</span><input required type="email" autoComplete="email" maxLength={254} value={customerEmail} onChange={(event) => setCustomerEmail(event.target.value)} /></label><label className="wide"><span>{t("house", "Flat / house / building *")}</span><input required value={address.addressLine1} onChange={(event) => update("addressLine1", event.target.value)} /></label><label className="wide"><span>{t("street", "Area / street *")}</span><input required value={address.addressLine2} onChange={(event) => update("addressLine2", event.target.value)} /></label><label className="wide"><span>{t("landmark", "Landmark")}</span><input value={address.landmark} onChange={(event) => update("landmark", event.target.value)} /></label><label><span>{t("pin", "PIN code *")}</span><input required inputMode="numeric" minLength={6} maxLength={6} value={address.pincode} onChange={(event) => update("pincode", event.target.value.replace(/\D/g, ""))} /></label><label><span>{t("city", "City *")}</span><input required value={address.city} onChange={(event) => update("city", event.target.value)} /></label><label><span>{t("state", "State *")}</span><input required value={address.state} onChange={(event) => update("state", event.target.value)} /></label></div>{insufficientStock && <p className="form-error">{t("stockError", "One or more products are out of stock or the requested quantity is unavailable.")}</p>}<label className="policy-check"><input type="checkbox" required checked={policyAccepted} onChange={(event) => setPolicyAccepted(event.target.checked)} /><span>{t("policyBefore", "I agree that confirmed orders ordinarily cannot be cancelled and cosmetics have no change-of-mind return/refund. Damaged, defective or wrong products remain covered by the ")}<a href="/policies" target="_blank">{t("policy", "Return & Refund Policy")}</a>.</span></label>{error && <p className="form-error">{displayedError}</p>}<button className="primary checkout-submit" disabled={submitting || !policyAccepted || insufficientStock || !gatewayLoaded}>{submitting ? t("processingPay", "Processing payment…") : insufficientStock ? t("stockUnavailable", "Stock unavailable") : !gateway.enabled ? t("paymentsUnavailable", "Payments unavailable") : !gatewayLoaded ? t("loadingGateway", "Loading Razorpay…") : `${t("pay", "Pay")} ₹${total} →`}</button><small className="checkout-disclaimer">{gateway.testMode ? t("testMode", "Razorpay test mode. No real money is charged.") : t("secureGateway", "Secure prepaid payment via Razorpay.")}</small></form>}
 
-          {mobileReady && items.length === 0 && <div className="checkout-section checkout-empty"><span className="checkout-step">02</span><h2>{whatsappCart ? t("yourCart", "Your cart") : t("emptyCart", "Your cart is empty")}</h2><p>{whatsappCart ? displayedError || t("loadingCart", "Loading your cart…") : t("addProduct", "Add a product before entering the delivery address.")}</p><a className="primary" href="/#shop">{t("shop", "Shop products")}</a></div>}
-          {error && !mobileReady && <p className="form-error">{displayedError}</p>}
+          {items.length === 0 && <div className="checkout-section checkout-empty"><span className="checkout-step">01</span><h2>{whatsappCart ? t("yourCart", "Your cart") : t("emptyCart", "Your cart is empty")}</h2><p>{whatsappCart ? displayedError || t("loadingCart", "Loading your cart…") : t("addProduct", "Add a product before entering the delivery address.")}</p><a className="primary" href="/#shop">{t("shop", "Shop products")}</a></div>}
+          {error && items.length === 0 && !whatsappCart && <p className="form-error">{displayedError}</p>}
         </div>
 
         <aside className="order-summary"><small>{t("summary", "ORDER SUMMARY")}</small><h2>{items.length} {t("items", items.length === 1 ? "item" : "items")}</h2>{items.length ? <>{items.map((item, index) => <div className="summary-item" key={`${item.id}-${index}`}><SummaryThumb src={photos[item.id]} /><div><b>{item.name}</b><small>{item.size} · {(stock[item.id] ?? 0) > 0 ? `${stock[item.id]} ${t("available", "available")}` : t("out", "Out of stock")}</small></div><strong>₹{item.price}</strong></div>)}<div className="summary-totals"><div><span>{t("subtotal", "Subtotal")}</span><b>₹{subtotal}</b></div><div><span>{t("shipping", "Shipping")}</span><b>{shipping ? `₹${shipping}` : t("free", "FREE")}</b></div><div><span>{t("total", "Total")}</span><b>₹{total}</b></div></div></> : <p>{t("noItems", "No products in cart yet.")}</p>}<div className="summary-trust"><span>{t("stockCheck", "✓ Live stock check")}</span><span>{t("prepaid", "✓ Prepaid orders only")}</span><span>{t("adminDesk", "✓ Order appears in admin desk")}</span></div></aside>

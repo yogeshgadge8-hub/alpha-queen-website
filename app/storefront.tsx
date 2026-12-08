@@ -1,6 +1,7 @@
 "use client";
 
 import { productCover } from "@/lib/product-cover";
+import { guestCartKey, readGuestCart } from "@/lib/guest-cart";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { categories, isStorefrontCategory, productDiscountPercent, productIdFromSegment, productPath, productUnitPrice, products, type Product } from "@/lib/catalog";
@@ -194,12 +195,12 @@ export default function Storefront({ detail }: { detail?: { product: Product; in
   const [liked, setLiked] = useState<number[]>([]);
   const [bagReady, setBagReady] = useState(false);
   useEffect(() => {
+    setCart(readGuestCart());
     try {
       const read = (key: string) => {
         const value: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
         return Array.isArray(value) ? value.filter((item): item is number => Number.isSafeInteger(item) && item > 0) : [];
       };
-      setCart(read("aq-store-cart"));
       setLiked(read("aq-store-wishlist"));
     } catch { /* Storage may be unavailable. */ }
     setBagReady(true);
@@ -207,10 +208,17 @@ export default function Storefront({ detail }: { detail?: { product: Product; in
   useEffect(() => {
     if (!bagReady) return;
     try {
-      localStorage.setItem("aq-store-cart", JSON.stringify(cart));
+      localStorage.setItem(guestCartKey, JSON.stringify(cart));
       localStorage.setItem("aq-store-wishlist", JSON.stringify(liked));
     } catch { /* Keep the in-page state usable. */ }
   }, [bagReady, cart, liked]);
+  useEffect(() => {
+    const sync = (event: StorageEvent) => { if (event.key === guestCartKey) setCart(readGuestCart()); };
+    const restore = (event: PageTransitionEvent) => { if (event.persisted) setCart(readGuestCart()); };
+    window.addEventListener("storage", sync);
+    window.addEventListener("pageshow", restore);
+    return () => { window.removeEventListener("storage", sync); window.removeEventListener("pageshow", restore); };
+  }, []);
   const [menuOpen, setMenuOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [wishlistOpen, setWishlistOpen] = useState(false);
@@ -283,10 +291,13 @@ export default function Storefront({ detail }: { detail?: { product: Product; in
   const featuredReviews = useMemo(() => catalogState.flatMap((state) => state.reviews.map((item) => ({ ...item, product: storeProducts.find((product) => product.id === state.productId)?.name ?? "Alpha Queen product" }))).slice(0, 3), [catalogState, storeProducts]);
 
   const addToCart = (product: Product) => {
+    if (!bagReady || cart.length >= 100) return;
     const state = catalogState.find((item) => item.productId === product.id);
     const alreadyInCart = cart.filter((id) => id === product.id).length;
     if (!state || state.stock <= alreadyInCart) { setToast(state?.stock ? `Only ${state.stock} unit(s) available` : `${product.name} is out of stock`); setTimeout(() => setToast(""), 2200); return; }
-    setCart((items) => [...items, product.id]);
+    setCart((items) => items.length < 100 && items.filter((id) => id === product.id).length < state.stock ? [...items, product.id] : items);
+    setWishlistOpen(false);
+    setCartOpen(true);
     setToast(`${product.name} added to your bag`);
     setTimeout(() => setToast(""), 2200);
   };
@@ -388,9 +399,8 @@ export default function Storefront({ detail }: { detail?: { product: Product; in
             </select>
           </label>}
           <a className="orders-header-link" href="/your-orders">Your orders</a>
-          <button aria-label="Mobile account" onClick={() => { window.location.href = "/checkout"; }}><span>♙</span><small>Mobile login</small></button>
           <button aria-label={`Wishlist with ${liked.length} items`} onClick={() => { setCartOpen(false); setWishlistOpen(true); }}><span>♡</span><small>Wishlist</small>{liked.length > 0 && <i>{liked.length}</i>}</button>
-          <button aria-label={`Shopping bag with ${cart.length} items`} onClick={() => { setWishlistOpen(false); setCartOpen(true); }}><span>□</span><small>Bag</small>{cart.length > 0 && <i>{cart.length}</i>}</button>
+          <button className="guest-cart-trigger" aria-label={`Shopping cart with ${cart.length} items`} onClick={() => { setWishlistOpen(false); setCartOpen(true); }}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M5 8h14l1 13H4L5 8Zm4 1V6a3 3 0 0 1 6 0v3"/></svg><small>Cart</small>{cart.length > 0 && <i>{cart.length}</i>}</button>
         </div>
       </header>
 
@@ -502,7 +512,7 @@ export default function Storefront({ detail }: { detail?: { product: Product; in
 
       {toast && <div className="toast">✓ {toast}</div>}
       {wishlistOpen && <><button className="overlay" aria-label="Close wishlist" onClick={() => setWishlistOpen(false)} /><aside className="cart-drawer wishlist-drawer"><div className="drawer-head"><div><small>YOUR WISHLIST</small><h2>Saved products ({liked.length})</h2></div><button aria-label="Close wishlist" onClick={() => setWishlistOpen(false)}>×</button></div>{likedProducts.length === 0 ? <div className="cart-empty"><span>♡</span><h3>Your wishlist is empty</h3><p>Tap the heart on any product to save it here.</p><button className="primary" onClick={() => { setWishlistOpen(false); scrollToShop(); }}>Explore products</button></div> : <div className="cart-items">{likedProducts.map((product) => <div className="cart-item" key={`wish-${product.id}`}><ProductVisual product={product} state={catalogState.find((item) => item.productId === product.id)} /><div><small>{product.category} · {product.size}</small><b>{product.name}</b><p>₹{product.price}</p><div className="wishlist-actions"><button onClick={() => addToCart(product)}>Add to cart</button><button className="remove-item" onClick={() => setLiked((items) => items.filter((id) => id !== product.id))}>Remove</button></div></div></div>)}</div>}</aside></>}
-      {cartOpen && <><button className="overlay" aria-label="Close cart" onClick={() => setCartOpen(false)} /><aside className="cart-drawer"><div className="drawer-head"><div><small>YOUR CART</small><h2>Shopping cart ({cart.length})</h2></div><button aria-label="Close cart" onClick={() => setCartOpen(false)}>×</button></div>{cartLines.length === 0 ? <div className="cart-empty"><span>□</span><h3>Your cart is empty</h3><p>Explore Alpha Queen&apos;s launch collection.</p><button className="primary" onClick={() => { setCartOpen(false); scrollToShop(); }}>Start shopping</button></div> : <><div className="cart-items">{cartLines.map(({ product, quantity }) => <div className="cart-item" key={`cart-${product.id}`}><ProductVisual product={product} state={catalogState.find((item) => item.productId === product.id)} /><div><small>{product.category} · {product.size}</small><b>{product.name}</b><p>₹{product.price} × {quantity}</p><div className="cart-line-controls"><button aria-label={`Reduce ${product.name} quantity`} onClick={() => reduceCartQuantity(product.id)}>−</button><span>{quantity}</span><button aria-label={`Increase ${product.name} quantity`} onClick={() => addToCart(product)}>+</button><button className="remove-item" onClick={() => removeFromCart(product.id)}>Remove</button></div></div></div>)}</div><div className="cart-summary"><div><span>Subtotal</span><b>₹{cartTotal}</b></div><small>Prepaid orders only. Shipping will be calculated at checkout.</small><button onClick={() => { window.location.href = `/checkout?items=${cart.join(",")}`; }}>Continue with mobile number →</button></div></>}</aside></>}
+      {cartOpen && <><button className="overlay" aria-label="Close cart" onClick={() => setCartOpen(false)} /><aside className="cart-drawer" role="dialog" aria-modal="true" aria-label="Shopping cart"><div className="drawer-head"><div><small>YOUR CART</small><h2>Shopping cart ({cart.length})</h2></div><button aria-label="Close cart" onClick={() => setCartOpen(false)}>×</button></div>{cartLines.length === 0 ? <div className="cart-empty"><span>□</span><h3>Your cart is empty</h3><p>No products are available in your cart yet.</p><button className="primary" onClick={() => { setCartOpen(false); scrollToShop(); }}>Start shopping</button></div> : <><div className="cart-items">{cartLines.map(({ product, quantity }) => <div className="cart-item" key={`cart-${product.id}`}><ProductVisual product={product} state={catalogState.find((item) => item.productId === product.id)} /><div><small>{product.category} · {product.size}</small><b>{product.name}</b><p>₹{product.price} × {quantity}</p><div className="cart-line-controls"><button aria-label={`Reduce ${product.name} quantity`} onClick={() => reduceCartQuantity(product.id)}>−</button><span>{quantity}</span><button aria-label={`Increase ${product.name} quantity`} onClick={() => addToCart(product)}>+</button><button className="remove-item" onClick={() => removeFromCart(product.id)}>Remove</button></div></div></div>)}</div><div className="cart-summary"><div><span>Subtotal</span><b>₹{cartTotal}</b></div><small>Prepaid orders only. Shipping will be calculated at checkout.</small><button onClick={() => { window.location.href = `/checkout?from=cart&items=${cartProducts.map(({ id }) => id).join(",")}`; }}>Guest checkout →</button></div></>}</aside></>}
     </main>
   );
 }
