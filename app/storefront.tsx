@@ -386,6 +386,7 @@ export default function Storefront({ detail }: { detail?: { product: Product; in
           <button onClick={() => scrollToShop("Herbal Soap")}>Herbal care</button>
           <a href={detail ? "/#value-packs" : "#value-packs"} onClick={() => setMenuOpen(false)}>Value packs</a>
           <a href={detail ? "/#story" : "#story"} onClick={() => setMenuOpen(false)}>About us</a>
+          <button className="mobile-menu-wishlist" type="button" onClick={() => { setMenuOpen(false); setCartOpen(false); setWishlistOpen(true); }}>Wishlist</button>
         </nav>
         <div className="header-actions">
           {languagePreview && <label className="storefront-language-picker">
@@ -399,7 +400,7 @@ export default function Storefront({ detail }: { detail?: { product: Product; in
             </select>
           </label>}
           <a className="orders-header-link" href="/your-orders">Your orders</a>
-          <button aria-label={`Wishlist with ${liked.length} items`} onClick={() => { setCartOpen(false); setWishlistOpen(true); }}><span>♡</span><small>Wishlist</small>{liked.length > 0 && <i>{liked.length}</i>}</button>
+          <button className="header-wishlist" aria-label={`Wishlist with ${liked.length} items`} onClick={() => { setCartOpen(false); setWishlistOpen(true); }}><span>♡</span><small>Wishlist</small>{liked.length > 0 && <i>{liked.length}</i>}</button>
           <button className="guest-cart-trigger" aria-label={`Shopping cart with ${cart.length} items`} onClick={() => { setWishlistOpen(false); setCartOpen(true); }}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M5 8h14l1 13H4L5 8Zm4 1V6a3 3 0 0 1 6 0v3"/></svg><small>Cart</small>{cart.length > 0 && <i>{cart.length}</i>}</button>
         </div>
       </header>

@@ -280,6 +280,7 @@ footer a, footer p { font-size:9px; color:#bdb6ab; }
 .cart-drawer .cart-items { min-height:0; overscroll-behavior:contain; }
 .cart-drawer .drawer-head,.cart-drawer .cart-summary { flex-shrink:0; }
 .cart-drawer .cart-summary>button { font-size:12px; font-weight:700; }
+.storefront .nav .mobile-menu-wishlist { display:none; }
 @media(max-width:600px) {
   .storefront .header .header-actions { gap:8px; }
   .cart-drawer { padding:16px 16px max(16px, env(safe-area-inset-bottom)); }
@@ -974,10 +975,17 @@ footer a, footer p { font-size:9px; color:#bdb6ab; }
 }
 @media(max-width:600px) {
   .storefront .announcement { justify-content:flex-start; padding-left:18px; }
-  .storefront .header>.logo { width:82px; }
+  .storefront .header { grid-template-columns:28px minmax(0,1fr) auto; column-gap:6px; padding-inline:12px; }
+  .storefront .header>.logo { width:auto; min-width:0; }
   .storefront .header--showcase>.logo { gap:6px; }
   .storefront .header--showcase>.logo img { width:30px; height:30px; flex-basis:30px; }
-  .header-brand-name { font-size:13px; }
+  .header-brand-name { font-size:12px; white-space:normal; line-height:1.1; }
+  .storefront .header-actions .header-wishlist { display:none; }
+  .storefront .header-actions .storefront-language-picker { gap:0; padding-inline:4px; }
+  .storefront .header-actions .storefront-language-picker>span { display:none; }
+  .storefront .header-actions .storefront-language-picker select { width:54px; padding-inline:0; font-size:10px; }
+  .storefront .header-actions .orders-header-link { font-size:10px; }
+  .storefront .nav .mobile-menu-wishlist { display:block; }
   .store-benefit-banner { padding:10px 14px; border-radius:13px; }
   .store-benefit-banner small { display:none; }
   .store-benefit-banner button { min-width:105px; }
