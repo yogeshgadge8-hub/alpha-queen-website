@@ -1,11 +1,13 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { canIssueGstInvoice } from "@/lib/gst-invoice-calculation";
 
 type PrintOrder = {
   id: string; createdAt: string; customerName: string;
   addressLine1: string; addressLine2: string; landmark: string; city: string; state: string; pincode: string;
-  items: { name: string; qty: number; price: number }[]; subtotal: number; shipping: number; total: number;
+  source?: string; paymentStatus?: string; status?: string;
+  items: { id?: string; name: string; qty: number; price: number }[]; subtotal: number; shipping: number; total: number;
 };
 type Label = { awb?: string; file?: File };
 type BatchRow = { order: PrintOrder; awb: string };
@@ -85,6 +87,7 @@ export function PrintOrderReceipt({ order }: { order: PrintOrder }) {
     <form action="/api/admin/gst-invoice" method="post" target="_blank" style={{ display: "inline" }}>
       <input type="hidden" name="orderId" value={order.id} />
       <button type="submit" name="mode" value="preview">Preview GST breakdown (4 × 6 in)</button>
+      {canIssueGstInvoice(order) && <button type="submit" name="mode" value="issue">Issue / Reprint Tax Invoice (4 × 6 in)</button>}
     </form>
     {error && <span role="alert">{error}</span>}
     <div ref={contents} hidden><Receipt order={order} /></div>

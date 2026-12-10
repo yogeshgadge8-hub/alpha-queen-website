@@ -1,7 +1,7 @@
 import type { RowDataPacket } from "mysql2/promise";
 import { currentAdmin } from "@/db/admin-auth";
 import { database, ensureSchema } from "@/db/mysql";
-import { calculateGstInvoice, quotationGst, type SaleTax } from "@/lib/gst-invoice-calculation";
+import { calculateGstInvoice, quotationGst, enabledSaleTax, canIssueGstInvoice } from "@/lib/gst-invoice-calculation";
 
 type Invoice = ReturnType<typeof calculateGstInvoice> & {
   number: string; date: string; orderId: string; customer: string; address: string;
@@ -84,13 +84,13 @@ export async function POST(request: Request) {
       return new Response("Preview unavailable for this order. Check that each item has a quotation HSN and that order totals match.", {status: 409});
     }
   }
-  const seller = process.env.GST_INVOICE_SELLER?.trim();
-  const sellerAddress = process.env.GST_INVOICE_ADDRESS?.trim();
-  const gstin = process.env.GST_INVOICE_GSTIN?.trim();
-  const taxConfig = process.env.GST_INVOICE_APPROVED_SALES_TAX;
-  if (process.env.GST_INVOICE_ISSUE_ENABLED !== "true" ||
-      !seller || !sellerAddress || !gstin || !/^27[A-Z0-9]{13}$/.test(gstin) || !taxConfig) {
-    return new Response("GST invoice issuance is disabled until seller details and sale tax codes are configured.", { status: 409 });
+  if (data.get("mode") !== "issue") return new Response("Choose Issue / Reprint Tax Invoice.", { status: 400 });
+  const seller = process.env.GST_INVOICE_SELLER?.trim() || "ALPHA QUEEN";
+  const sellerAddress = process.env.GST_INVOICE_ADDRESS?.trim() ||
+    "402, B Wing, 4th Floor, Parvati Residency, Manjarwadi Road, Milkat No. 6239, Narayangaon, Warulwadi, Pune, Maharashtra 410504";
+  const gstin = process.env.GST_INVOICE_GSTIN?.trim() || "27DXPPG1221Q1Z2";
+  if (process.env.GST_INVOICE_ISSUE_ENABLED === "false" || !/^27[A-Z0-9]{13}$/.test(gstin)) {
+    return new Response("GST invoice issuance is disabled.", { status: 409 });
   }
   await ensureSchema();
   const db = database();
@@ -108,16 +108,13 @@ export async function POST(request: Request) {
     const o = orders[0];
     const [existing] = await c.query<RowDataPacket[]>("SELECT snapshot FROM gst_invoices WHERE order_id = ?", [id]);
     if (existing[0]) { await c.commit(); return render(JSON.parse(existing[0].snapshot)); }
-    if (!o || o.source !== "website" || o.payment_status !== "paid" ||
-        !["confirmed", "packed", "shipped", "delivered"].includes(o.status)) {
-      throw new Error("Only confirmed paid website orders can be invoiced.");
-    }
-    const state = String(o.state).trim();
-    if (!/^[A-Za-z][A-Za-z &-]+$/.test(state)) throw new Error("Verify the delivery state before invoicing.");
-    // Keep issuance conservative: interstate and alternate billing/place-of-supply need verified state codes.
-    if (state.toLowerCase() !== "maharashtra") throw new Error("Interstate issuance requires verified place-of-supply details.");
-    const tax = calculateGstInvoice({ items: JSON.parse(o.items_json), total: Number(o.total),
-      shipping: Number(o.shipping), interstate: false }, JSON.parse(taxConfig) as Record<string, SaleTax>);
+    const items = o ? JSON.parse(o.items_json) : [];
+    if (!o || !Array.isArray(items) || !canIssueGstInvoice({
+      source: o.source, paymentStatus: o.payment_status, status: o.status,
+      state: String(o.state), shipping: Number(o.shipping), items,
+    })) throw new Error("Issuance is available for confirmed, paid Maharashtra website orders containing only standalone Hair Oil and/or Shampoo, with no shipping charge.");
+    const tax = calculateGstInvoice({ items, total: Number(o.total),
+      shipping: Number(o.shipping), interstate: false }, enabledSaleTax);
     const dateParts = new Intl.DateTimeFormat("en-IN", {timeZone:"Asia/Kolkata", year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
     const part = (type: Intl.DateTimeFormatPartTypes) => dateParts.find(p => p.type === type)!.value;
     const date = [part("year"), part("month"), part("day")].join("-");

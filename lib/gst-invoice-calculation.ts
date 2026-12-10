@@ -12,6 +12,16 @@ export const quotationGst = {
 } as const;
 
 export type SaleTax = { hsn: string; rate: number };
+export const enabledSaleTax = { "3": quotationGst["3"], "11": quotationGst["11"] } as const;
+export function canIssueGstInvoice(order: {
+  source?: string; paymentStatus?: string; status?: string; state: string;
+  shipping: number; items: readonly { id?: string }[];
+}) {
+  return order.source === "website" && order.paymentStatus === "paid" &&
+    ["confirmed", "packed", "shipped", "delivered"].includes(order.status ?? "") &&
+    order.state.trim().toLowerCase() === "maharashtra" && order.shipping === 0 &&
+    order.items.length > 0 && order.items.every(({ id }) => id === "3" || id === "11");
+}
 type Line = { id: string; name: string; qty: number; price: number };
 
 /** Calculate from explicitly approved sale codes; all returned amounts are in paise. */

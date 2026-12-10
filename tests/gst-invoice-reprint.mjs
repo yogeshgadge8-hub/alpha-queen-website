@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
-import { quotationGst } from "../lib/gst-invoice-calculation.ts";
+import { canIssueGstInvoice } from "../lib/gst-invoice-calculation.ts";
 
 // Route integration with a controlled stand-in for MySQL. No production records are touched.
 let sequence = 0;
@@ -8,8 +8,8 @@ const snapshots = new Map();
 const order = {
   id: "AQ-TEST-000001", source: "website", payment_status: "paid", status: "confirmed",
   state: "Maharashtra", customer_name: "Test customer", city: "Pune", pincode: "410504",
-  address_line1: "Test address", total: 299, shipping: 0,
-  items_json: JSON.stringify([{ id: "2", name: "Alpha Queen Vitamin C Face Wash | Long listing description", qty: 1, price: 299 }]),
+  address_line1: "Test address", total: 499, shipping: 0,
+  items_json: JSON.stringify([{ id: "3", name: "Alpha Queen Hair Oil | Long listing description", qty: 1, price: 499 }]),
 };
 globalThis.invoiceTestDb = {
   query: async (_sql, args) => [args?.[0] === order.id ? [order] : []],
@@ -41,8 +41,9 @@ if (socketPath) {
   assert.match(socketPath, /^\/tmp\/aq-gst-mysql\.[A-Za-z0-9]+\/mysql\.sock$/);
   const { createPool } = await import("mysql2/promise");
   pool = createPool({ socketPath, user: "root", connectionLimit: 1 });
-  await pool.query("CREATE DATABASE invoice_test");
-  await pool.query("USE invoice_test");
+  const schema = `invoice_test_${process.pid}`;
+  await pool.query(`CREATE DATABASE \`${schema}\``);
+  await pool.query(`USE \`${schema}\``);
   await pool.query("CREATE TABLE orders (id VARCHAR(40) PRIMARY KEY, source VARCHAR(20), payment_status VARCHAR(20), status VARCHAR(20), state VARCHAR(60), customer_name VARCHAR(100), city VARCHAR(100), pincode VARCHAR(10), address_line1 VARCHAR(255), total DECIMAL(10,2), shipping DECIMAL(10,2), items_json LONGTEXT) ENGINE=InnoDB");
   await pool.query("INSERT INTO orders SET ?", order);
   globalThis.invoiceTestDb = pool;
@@ -51,10 +52,10 @@ try {
 Object.assign(process.env, {
   GST_INVOICE_ISSUE_ENABLED: "true",
   GST_INVOICE_SELLER: "Test Seller", GST_INVOICE_ADDRESS: "Test address",
-  GST_INVOICE_GSTIN: "27AAAAAAAAAAAAA", GST_INVOICE_APPROVED_SALES_TAX: JSON.stringify(quotationGst),
+  GST_INVOICE_GSTIN: "27AAAAAAAAAAAAA",
 });
 const { POST } = await import("../app/api/admin/gst-invoice/route.ts");
-const print = (id, mode = "") => POST(new Request("https://example.test/api/admin/gst-invoice", {
+const print = (id, mode = "issue") => POST(new Request("https://example.test/api/admin/gst-invoice", {
   method: "POST", headers: { "sec-fetch-site": "same-origin" }, body: new URLSearchParams({ orderId: id, mode }),
 }));
 const preview = await print(order.id, "preview");
@@ -66,11 +67,11 @@ const first = await print(order.id);
 assert.equal(first.status, 200);
 const html = await first.text();
 assert.match(html, /@page\{size:4in 6in/);
-assert.match(html, /HSN 33049190/);
-assert.match(html, /<b>Vitamin C Face Wash<\/b>/);
+assert.match(html, /HSN 33059011/);
+assert.match(html, /<b>Herbal Premium Hair Oil 110 ml<\/b>/);
 assert.doesNotMatch(html, /Long listing description/);
-assert.match(html, /<dt>Taxable<\/dt><dd>₹253\.39<\/dd>/);
-assert.match(html, /<dt>Paid total<\/dt><dd>₹299\.00<\/dd>/);
+assert.match(html, /<dt>Taxable<\/dt><dd>₹475\.24<\/dd>/);
+assert.match(html, /<dt>Paid total<\/dt><dd>₹499\.00<\/dd>/);
 order.total = 399;
 if (pool) await pool.execute("UPDATE orders SET total = 399 WHERE id = ?", [order.id]);
 const second = await print(order.id);
@@ -91,6 +92,11 @@ if (pool) {
   assert.match(JSON.parse(snapshots.get(order.id)).number, /^AQ\d{4}-00000001$/);
 }
 assert.equal((await print("AQ-TEST-000002")).status, 409);
+assert.equal((await print(order.id, "")).status, 400);
+const eligible = { source: "website", paymentStatus: "paid", status: "confirmed", state: "Maharashtra", shipping: 0 };
+assert.equal(canIssueGstInvoice({ ...eligible, items: [{ id: "11" }] }), true);
+for (const id of ["2", "15"]) assert.equal(canIssueGstInvoice({ ...eligible, items: [{ id }] }), false);
+assert.equal(canIssueGstInvoice({ ...eligible, shipping: 75, items: [{ id: "3" }] }), false);
 console.log(`Invoice issue/reprint passed with ${pool ? "real MySQL" : "simulated DB"}: same invoice number and frozen amounts; no duplicate invoice.`);
 } finally {
   await pool?.end();
