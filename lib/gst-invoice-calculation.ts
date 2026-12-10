@@ -27,7 +27,7 @@ export function canIssueGstInvoice(order: {
     order.items.length > 0 &&
     order.items.every(({ id }) => typeof id === "string" && Object.hasOwn(enabledSaleTax, id));
 }
-type Line = { id: string; name: string; qty: number; price: number };
+type Line = { id: string; name: string; qty: number; price: number; previewComboGroup?: number };
 
 /** Calculate from explicitly approved sale codes; all returned amounts are in paise. */
 export function calculateGstInvoice(
@@ -52,6 +52,28 @@ export function calculateGstInvoice(
     return { ...item, ...tax, gross, taxable: gross - totalTax, cgst,
       sgst: input.interstate ? 0 : totalTax - cgst, igst: input.interstate ? totalTax : 0 };
   });
+  const combos = new Map<number, typeof lines>();
+  for (const line of lines) {
+    if (line.previewComboGroup === undefined) continue;
+    const group = combos.get(line.previewComboGroup) ?? [];
+    group.push(line);
+    combos.set(line.previewComboGroup, group);
+  }
+  for (const group of combos.values()) {
+    const rate = group[0].rate;
+    if (group.some(line => line.rate !== rate)) throw new Error("Combo components have different rates; confirm the combo tax treatment.");
+    let gross = 0, previousTax = 0;
+    for (const line of group) {
+      gross += line.gross;
+      const cumulativeTax = Math.round(gross * rate / (100 + rate));
+      const tax = cumulativeTax - previousTax;
+      line.taxable = line.gross - tax;
+      line.cgst = input.interstate ? 0 : Math.floor(cumulativeTax / 2) - Math.floor(previousTax / 2);
+      line.sgst = input.interstate ? 0 : tax - line.cgst;
+      line.igst = input.interstate ? tax : 0;
+      previousTax = cumulativeTax;
+    }
+  }
   const totals = lines.reduce((s, line) => ({
     gross: s.gross + line.gross, taxable: s.taxable + line.taxable,
     cgst: s.cgst + line.cgst, sgst: s.sgst + line.sgst, igst: s.igst + line.igst,

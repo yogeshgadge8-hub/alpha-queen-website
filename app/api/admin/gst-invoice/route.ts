@@ -30,7 +30,7 @@ function render(inv: Invoice, preview = false, details: readonly (ComboDetail | 
   const e = escape, t = inv.totals;
   const rows = inv.lines.map((l, i) => {
     const d = details[i];
-    return `<tr><td><b>${e(shortNames[l.id] ?? l.name)}</b><small>HSN ${e(l.hsn)}</small>${d ? `<small>${e(d.name)} · Per unit: ${d.mrpUnit ? `MRP ₹${amount(d.mrpUnit)} · ` : ""}Selling ₹${amount(d.regularUnit)} · Discount ₹${amount(d.discountUnit)} · Final ₹${amount(d.regularUnit - d.discountUnit)}</small>` : ""}</td><td>${l.qty}</td><td>${amount(l.taxable)}</td><td>${amount(l.cgst + l.sgst + l.igst)}<small>${l.rate}%</small></td><td>${amount(l.gross)}</td></tr>`;
+    return `<tr><td><b>${e(shortNames[l.id] ?? l.name)}</b><small>HSN ${e(l.hsn)}</small>${d ? `<small>${e(d.name)} · Per unit: ${d.mrpUnit ? `MRP ₹${amount(d.mrpUnit)} · ` : ""}Selling ₹${amount(d.regularUnit)} · Discount ₹${amount(d.discountUnit)} · Final ₹${amount(d.regularUnit - d.discountUnit)}</small>` : ""}</td><td>${l.qty}</td><td>${amount(l.taxable)}</td><td>${d ? `${l.rate}%` : `${amount(l.cgst + l.sgst + l.igst)}<small>${l.rate}%</small>`}</td><td>${amount(l.gross)}</td></tr>`;
   }).join("");
   const discount = details.reduce((sum, detail, i) => sum + (detail?.discountUnit ?? 0) * inv.lines[i].qty, 0);
   const totals = [["Taxable", t.taxable], ["CGST", t.cgst], ["SGST", t.sgst], ["IGST", t.igst],
@@ -55,7 +55,7 @@ function render(inv: Invoice, preview = false, details: readonly (ComboDetail | 
     @media print{button{display:none}}
   </style>
   <header><h1>${e(inv.seller)}</h1><h2>${preview ? "GST breakdown preview" : "Tax Invoice"}</h2></header>
-  ${preview ? "<p><b>Preview only — not a GST tax invoice.</b> Uses supplier purchase records for reference. No invoice number was issued.</p>" : ""}
+  ${preview ? "<p><b>Preview only — not a GST tax invoice.</b> Uses configured sales codes where available and supplier reference codes otherwise. No invoice number was issued.</p>" : ""}
   <p><b>Sold by</b><br>${e(inv.sellerAddress)}<br>GSTIN: ${e(inv.gstin)}</p>
   <p><b>Invoice:</b> ${e(inv.number)} · ${e(inv.date)}<br>Order: ${e(inv.orderId)}</p>
   <p><b>Bill to / Ship to</b><br>${e(inv.customer)}<br>${e(inv.address)}<br>Place of supply: ${e(inv.place)}</p>
@@ -97,9 +97,9 @@ export async function POST(request: Request) {
           mrpUnit: Number(row.old_price) > 0 ? Math.round(Number(row.old_price) * 100) : undefined });
       }
       const details: (ComboDetail | undefined)[] = [];
-      const items = original.flatMap(item => {
+      const items = original.flatMap((item, previewComboGroup) => {
         const ids = comboMembers[item.id];
-        if (!ids) { details.push(undefined); return [item]; }
+        if (!ids) { details.push(undefined); return [{ ...item, previewComboGroup: undefined }]; }
         const prices = ids.map(sku => catalog.get(sku)?.unit ?? 0);
         const unit = Math.round(item.price * 100);
         if (unit > prices.reduce((a, b) => a + b, 0)) throw new Error("Current standalone prices are below the combo sale price.");
@@ -107,11 +107,11 @@ export async function POST(request: Request) {
         return ids.map((sku, i) => {
           details.push({ name: item.name.split("|")[0].trim(), mrpUnit: catalog.get(sku)?.mrpUnit,
             regularUnit: prices[i], discountUnit: prices[i] - split[i] });
-          return { id: String(sku), name: catalog.get(sku)!.name, qty: item.qty, price: split[i] / 100 };
+          return { id: String(sku), name: catalog.get(sku)!.name, qty: item.qty, price: split[i] / 100, previewComboGroup };
         });
       });
       const tax = calculateGstInvoice({ items, total: Number(o.total),
-        shipping: Number(o.shipping), interstate: !local }, quotationGst);
+        shipping: Number(o.shipping), interstate: !local }, { ...quotationGst, ...enabledSaleTax });
       return render({ ...tax, number: "PREVIEW", orderId: id, date: "Not issued", customer: o.customer_name,
         place: o.state, seller: "ALPHA QUEEN", gstin: "27DXPPG1221Q1Z2",
         sellerAddress: "402, B Wing, 4th Floor, Parvati Residency, Manjarwadi Road, Narayangaon, Warulwadi, Pune, Maharashtra 410504",
@@ -149,7 +149,7 @@ export async function POST(request: Request) {
       source: o.source, paymentStatus: o.payment_status, status: o.status,
       state: String(o.state), shipping: Number(o.shipping), items,
     })) throw new Error("Issuance is available for confirmed, paid Maharashtra website orders containing only standalone Face Wash, Hair Oil or Shampoo, with no shipping charge.");
-    const tax = calculateGstInvoice({ items, total: Number(o.total),
+    const tax = calculateGstInvoice({ items: items.map(({ id, name, qty, price }) => ({ id, name, qty, price })), total: Number(o.total),
       shipping: Number(o.shipping), interstate: false }, enabledSaleTax);
     const dateParts = new Intl.DateTimeFormat("en-IN", {timeZone:"Asia/Kolkata", year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
     const part = (type: Intl.DateTimeFormatPartTypes) => dateParts.find(p => p.type === type)!.value;

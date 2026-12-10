@@ -113,6 +113,8 @@ if (!pool) {
   assert.match(comboHtml, /MRP ₹549\.00 · Selling ₹499\.00 · Discount ₹49\.50 · Final ₹449\.50/);
   assert.match(comboHtml, /<dt>Combo discount<\/dt><dd>−₹99\.00<\/dd>/);
   assert.match(comboHtml, /<dt>Paid total<\/dt><dd>₹899\.00<\/dd>/);
+  assert.match(comboHtml, /<dt>Total GST<\/dt><dd>₹42\.81<\/dd>/);
+  assert.match(comboHtml, /<dt>Taxable<\/dt><dd>₹856\.19<\/dd>/);
   assert.equal((await print(order.id)).status, 409);
   assert.equal(snapshots.size, 1);
   order.id = "AQ-FACE-000002";
