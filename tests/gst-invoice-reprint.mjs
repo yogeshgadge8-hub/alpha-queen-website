@@ -13,7 +13,10 @@ const order = {
 };
 globalThis.invoiceTestDb = {
   query: async (sql, args) => sql.includes("FROM store_products")
-    ? [[{ id: 3, name: "Hair Oil", price: 499, old_price: 549 }, { id: 11, name: "Shampoo", price: 499 }]]
+    ? [[{ id: 3, name: "Hair Oil", price: 499, old_price: 549 }, { id: 11, name: "Shampoo", price: 499 },
+      { id: 2, name: "Face Wash", price: 299 }, { id: 7, name: "Moisturizing Lotion", price: 349 },
+      { id: 8, name: "Skin Up Serum", price: 599 }, { id: 9, name: "De Pigment Serum", price: 599 },
+      { id: 12, name: "Sunscreen", price: 449 }].filter(row => args.includes(row.id))]
     : [args?.[0] === order.id ? [order] : []],
   getConnection: async () => ({
     beginTransaction: async () => {}, commit: async () => {}, rollback: async () => {}, release() {},
@@ -99,7 +102,8 @@ assert.equal((await print(order.id, "")).status, 400);
 const eligible = { source: "website", paymentStatus: "paid", status: "confirmed", state: "Maharashtra", shipping: 0 };
 assert.equal(canIssueGstInvoice({ ...eligible, items: [{ id: "11" }] }), true);
 assert.equal(canIssueGstInvoice({ ...eligible, items: [{ id: "2" }] }), true);
-for (const id of ["15", "toString"]) assert.equal(canIssueGstInvoice({ ...eligible, items: [{ id }] }), false);
+for (const id of ["7", "10"]) assert.equal(canIssueGstInvoice({ ...eligible, items: [{ id }] }), true);
+for (const id of ["8", "9", "12", "13", "14", "15", "toString"]) assert.equal(canIssueGstInvoice({ ...eligible, items: [{ id }] }), false);
 assert.equal(canIssueGstInvoice({ ...eligible, shipping: 75, items: [{ id: "3" }] }), false);
 if (!pool) {
   order.id = "AQ-COMBO-000015";
@@ -117,6 +121,19 @@ if (!pool) {
   assert.match(comboHtml, /<dt>Taxable<\/dt><dd>₹856\.19<\/dd>/);
   assert.equal((await print(order.id)).status, 409);
   assert.equal(snapshots.size, 1);
+  for (const [sku, name] of [["13", "De Pigment Skincare Combo"], ["14", "Skin Up Skincare Combo"]]) {
+    order.id = `AQ-COMBO-0000${sku}`;
+    order.total = 1599;
+    order.items_json = JSON.stringify([{ id: sku, name, qty: 1, price: 1599 }]);
+    const skinCombo = await print(order.id, "preview");
+    assert.equal(skinCombo.status, 200);
+    const skinHtml = await skinCombo.text();
+    assert.equal((skinHtml.match(/<td>18%<\/td>/g) ?? []).length, 4);
+    assert.match(skinHtml, /<dt>Combo discount<\/dt><dd>−₹97\.00<\/dd>/);
+    assert.match(skinHtml, /<dt>Taxable<\/dt><dd>₹1355\.08<\/dd>/);
+    assert.match(skinHtml, /<dt>Total GST<\/dt><dd>₹243\.92<\/dd>/);
+    assert.match(skinHtml, /<dt>Paid total<\/dt><dd>₹1599\.00<\/dd>/);
+  }
   order.id = "AQ-FACE-000002";
   order.total = 299;
   order.items_json = JSON.stringify([{ id: "2", name: "Vitamin C Face Wash", qty: 1, price: 299 }]);
@@ -128,6 +145,15 @@ if (!pool) {
   assert.match(faceHtml, /<dt>Total GST<\/dt><dd>₹45\.61<\/dd>/);
   assert.match(faceHtml, /<dt>Paid total<\/dt><dd>₹299\.00<\/dd>/);
   assert.equal(await (await print(order.id)).text(), faceHtml);
+  order.id = "AQ-SOAP-000010";
+  order.items_json = JSON.stringify([{ id: "10", name: "Multani Mitti Soap Pack of 3", qty: 1, price: 299 }]);
+  const soap = await print(order.id);
+  assert.equal(soap.status, 200);
+  const soapHtml = await soap.text();
+  assert.match(soapHtml, /HSN 34011110/);
+  assert.match(soapHtml, /<dt>Total GST<\/dt><dd>₹14\.24<\/dd>/);
+  assert.match(soapHtml, /<dt>Paid total<\/dt><dd>₹299\.00<\/dd>/);
+  assert.equal(await (await print(order.id)).text(), soapHtml);
 }
 console.log(`Invoice issue/reprint passed with ${pool ? "real MySQL" : "simulated DB"}: same invoice number and frozen amounts; no duplicate invoice.`);
 } finally {

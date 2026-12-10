@@ -15,6 +15,8 @@ export type SaleTax = { hsn: string; rate: number };
 export const enabledSaleTax = {
   "2": { hsn: "340130", rate: 18 },
   "3": quotationGst["3"],
+  "7": quotationGst["7"],
+  "10": quotationGst["10"],
   "11": quotationGst["11"],
 } as const;
 export function canIssueGstInvoice(order: {
