@@ -10,18 +10,47 @@ type Invoice = ReturnType<typeof calculateGstInvoice> & {
 const escape = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, (ch) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!);
 const amount = (paise: number) => (paise / 100).toFixed(2);
+const shortNames: Readonly<Record<string, string | undefined>> = {
+  "2": "Vitamin C Face Wash",
+  "3": "Herbal Premium Hair Oil 110 ml",
+  "7": "Moisturizing Lotion 100 ml",
+  "8": "Skin Up Face Serum 30 ml",
+  "9": "De Pigment Face Serum 30 ml",
+  "10": "Multani Mitti Soap · 3 × 100 g",
+  "11": "Fermented Rice Water Shampoo 300 ml",
+  "12": "SPF 50 Sunscreen Lotion 100 ml",
+};
 function render(inv: Invoice, preview = false) {
   const e = escape, t = inv.totals;
-  const rows = inv.lines.map(l => `<tr><td>${e(l.name)}<br>HSN ${e(l.hsn)}</td><td>${l.qty}</td><td>${amount(l.taxable)}</td><td>${l.rate}%<br>${amount(l.cgst + l.sgst + l.igst)}</td><td>${amount(l.gross)}</td></tr>`).join("");
+  const rows = inv.lines.map(l => `<tr><td><b>${e(shortNames[l.id] ?? l.name)}</b><small>HSN ${e(l.hsn)}</small></td><td>${l.qty}</td><td>${amount(l.taxable)}</td><td>${amount(l.cgst + l.sgst + l.igst)}<small>${l.rate}%</small></td><td>${amount(l.gross)}</td></tr>`).join("");
+  const totals = [["Taxable", t.taxable], ["CGST", t.cgst], ["SGST", t.sgst], ["IGST", t.igst],
+    ["Total GST", t.cgst + t.sgst + t.igst], ["Paid total", t.gross]]
+    .map(([label, value], i) => `<div class="${i === 5 ? "paid" : i === 4 ? "total-gst" : ""}"><dt>${label}</dt><dd>₹${amount(Number(value))}</dd></div>`).join("");
   return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><title>${e(inv.number)}</title>
-  <style>@page{size:100mm 180mm;margin:5mm}body{font:9pt Arial;margin:0;color:#111}header{display:flex;justify-content:space-between}h1{font-size:15pt}p{overflow-wrap:anywhere}table{width:100%;border-collapse:collapse}td,th{padding:1mm;border-bottom:1px solid #aaa;text-align:right}td:first-child,th:first-child{text-align:left}tr{break-inside:avoid}.totals{text-align:right}@media print{button{display:none}}</style>
+  <style>
+    @page{size:100mm 180mm;margin:5mm}
+    body{font:9pt/1.25 Arial,sans-serif;margin:0;color:#111;font-variant-numeric:tabular-nums}
+    @media screen{body{max-width:90mm;margin:5mm auto;padding:0 5mm}}
+    header{padding-bottom:2mm;border-bottom:1px solid #222}h1,h2{margin:0}h1{font-size:15pt}h2{font-size:10pt}
+    p{margin:2.5mm 0;overflow-wrap:anywhere}
+    table{width:100%;border-collapse:collapse;table-layout:fixed}
+    td,th{padding:1.5mm .7mm;border-bottom:1px solid #aaa;text-align:right;vertical-align:top}
+    td:first-child,th:first-child{text-align:left;overflow-wrap:anywhere}
+    td:not(:first-child),th:not(:first-child){white-space:nowrap}
+    tr,.totals{break-inside:avoid}td small{display:block;margin-top:.5mm}
+    .totals{width:52mm;max-width:100%;margin:2.5mm 0 0 auto}
+    .totals div{display:grid;grid-template-columns:1fr auto;gap:2mm;padding:.5mm .7mm}
+    dd{margin:0;text-align:right;white-space:nowrap}.total-gst,.paid{font-weight:bold}
+    .totals .paid{border-top:1px solid #222;margin-top:.7mm;padding-top:1mm}
+    @media print{button{display:none}}
+  </style>
   <header><h1>${e(inv.seller)}</h1><h2>${preview ? "GST breakdown preview" : "Tax Invoice"}</h2></header>
   ${preview ? "<p><b>Preview only — not a GST tax invoice.</b> Rates are taken from the supplier quotation for review. No invoice number was issued.</p>" : ""}
   <p><b>Sold by</b><br>${e(inv.sellerAddress)}<br>GSTIN: ${e(inv.gstin)}</p>
   <p><b>Invoice:</b> ${e(inv.number)} · ${e(inv.date)}<br>Order: ${e(inv.orderId)}</p>
   <p><b>Bill to / Ship to</b><br>${e(inv.customer)}<br>${e(inv.address)}<br>Place of supply: ${e(inv.place)}</p>
-  <table><thead><tr><th>Product</th><th>Qty</th><th>Taxable</th><th>GST</th><th>Total</th></tr></thead><tbody>${rows}</tbody></table>
-  <p class="totals">Taxable: ₹${amount(t.taxable)}<br>CGST: ₹${amount(t.cgst)}<br>SGST: ₹${amount(t.sgst)}<br>IGST: ₹${amount(t.igst)}<br><b>Total GST: ₹${amount(t.cgst + t.sgst + t.igst)}<br>Paid total: ₹${amount(t.gross)}</b></p>
+  <table><colgroup><col style="width:41%"><col style="width:9%"><col style="width:17%"><col style="width:16%"><col style="width:17%"></colgroup><thead><tr><th>Product</th><th>Qty</th><th>Taxable</th><th>GST</th><th>Total</th></tr></thead><tbody>${rows}</tbody></table>
+  <dl class="totals">${totals}</dl>
   ${preview ? "" : "<p>Reverse charge: No</p>"}<button onclick="window.print()">${preview ? "Print preview" : "Print invoice"}</button></html>`,
   { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
 }

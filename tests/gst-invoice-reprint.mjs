@@ -9,7 +9,7 @@ const order = {
   id: "AQ-TEST-000001", source: "website", payment_status: "paid", status: "confirmed",
   state: "Maharashtra", customer_name: "Test customer", city: "Pune", pincode: "410504",
   address_line1: "Test address", total: 299, shipping: 0,
-  items_json: JSON.stringify([{ id: "2", name: "Vitamin C Face Wash", qty: 1, price: 299 }]),
+  items_json: JSON.stringify([{ id: "2", name: "Alpha Queen Vitamin C Face Wash | Long listing description", qty: 1, price: 299 }]),
 };
 globalThis.invoiceTestDb = {
   query: async (_sql, args) => [args?.[0] === order.id ? [order] : []],
@@ -34,6 +34,20 @@ registerHooks({ resolve(specifier, context, next) {
   if (specifier === "@/lib/gst-invoice-calculation") return next(new URL("../lib/gst-invoice-calculation.ts", import.meta.url).href, context);
   return next(specifier, context);
 } });
+const socketPath = process.env.INVOICE_TEST_MYSQL_SOCKET;
+let pool;
+if (socketPath) {
+  // Only use an isolated local instance, never the application's connection settings.
+  assert.match(socketPath, /^\/tmp\/aq-gst-mysql\.[A-Za-z0-9]+\/mysql\.sock$/);
+  const { createPool } = await import("mysql2/promise");
+  pool = createPool({ socketPath, user: "root", connectionLimit: 1 });
+  await pool.query("CREATE DATABASE invoice_test");
+  await pool.query("USE invoice_test");
+  await pool.query("CREATE TABLE orders (id VARCHAR(40) PRIMARY KEY, source VARCHAR(20), payment_status VARCHAR(20), status VARCHAR(20), state VARCHAR(60), customer_name VARCHAR(100), city VARCHAR(100), pincode VARCHAR(10), address_line1 VARCHAR(255), total DECIMAL(10,2), shipping DECIMAL(10,2), items_json LONGTEXT) ENGINE=InnoDB");
+  await pool.query("INSERT INTO orders SET ?", order);
+  globalThis.invoiceTestDb = pool;
+}
+try {
 Object.assign(process.env, {
   GST_INVOICE_ISSUE_ENABLED: "true",
   GST_INVOICE_SELLER: "Test Seller", GST_INVOICE_ADDRESS: "Test address",
@@ -52,14 +66,31 @@ const first = await print(order.id);
 assert.equal(first.status, 200);
 const html = await first.text();
 assert.match(html, /HSN 33049190/);
-assert.match(html, /Taxable: ₹253\.39/);
-assert.match(html, /Paid total: ₹299\.00/);
+assert.match(html, /<b>Vitamin C Face Wash<\/b>/);
+assert.doesNotMatch(html, /Long listing description/);
+assert.match(html, /<dt>Taxable<\/dt><dd>₹253\.39<\/dd>/);
+assert.match(html, /<dt>Paid total<\/dt><dd>₹299\.00<\/dd>/);
 order.total = 399;
+if (pool) await pool.execute("UPDATE orders SET total = 399 WHERE id = ?", [order.id]);
 const second = await print(order.id);
 assert.equal(second.status, 200);
 assert.equal(await second.text(), html);
-assert.equal(sequence, 1);
-assert.equal(snapshots.size, 1);
-assert.match(JSON.parse(snapshots.get(order.id)).number, /^AQ\d{4}-00000001$/);
+if (pool) {
+  const [records] = await pool.query("SELECT order_id, invoice_number, snapshot FROM gst_invoices");
+  const [numbers] = await pool.query("SELECT last_number FROM gst_invoice_sequence");
+  assert.equal(records.length, 1);
+  assert.deepEqual(numbers.map(r => r.last_number), [1]);
+  assert.equal(records[0].order_id, order.id);
+  assert.equal(records[0].invoice_number, JSON.parse(records[0].snapshot).number);
+  assert.match(records[0].invoice_number, /^AQ\d{4}-00000001$/);
+  console.log(`Stored and reprinted MySQL invoice: ${records[0].invoice_number}`);
+} else {
+  assert.equal(sequence, 1);
+  assert.equal(snapshots.size, 1);
+  assert.match(JSON.parse(snapshots.get(order.id)).number, /^AQ\d{4}-00000001$/);
+}
 assert.equal((await print("AQ-TEST-000002")).status, 409);
-console.log("Invoice issue/reprint passed with simulated DB: same invoice number and frozen amounts; no duplicate invoice.");
+console.log(`Invoice issue/reprint passed with ${pool ? "real MySQL" : "simulated DB"}: same invoice number and frozen amounts; no duplicate invoice.`);
+} finally {
+  await pool?.end();
+}
