@@ -97,7 +97,7 @@ export async function POST(request: Request) {
           mrpUnit: Number(row.old_price) > 0 ? Math.round(Number(row.old_price) * 100) : undefined });
       }
       const details: (ComboDetail | undefined)[] = [];
-      const items = original.flatMap((item, previewComboGroup) => {
+      const items = original.flatMap<PreviewItem>((item, previewComboGroup) => {
         const ids = comboMembers[item.id];
         if (!ids) { details.push(undefined); return [{ ...item, previewComboGroup: undefined }]; }
         const prices = ids.map(sku => catalog.get(sku)?.unit ?? 0);
