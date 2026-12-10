@@ -1,16 +1,13 @@
-import type { RowDataPacket } from "mysql2/promise";
+import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 import { currentAdmin } from "@/db/admin-auth";
 import { database, ensureSchema } from "@/db/mysql";
-import { calculateGstInvoice, quotationGst, enabledSaleTax, canIssueGstInvoice } from "@/lib/gst-invoice-calculation";
+import { calculateGstInvoice, quotationGst, enabledSaleTax, canIssueGstInvoice, comboMembers } from "@/lib/gst-invoice-calculation";
 import { allocateComboPreview } from "@/lib/combo-invoice-preview";
-
-const comboMembers: Readonly<Record<string, readonly number[] | undefined>> = {
-  "13": [9, 7, 12, 2], "14": [8, 7, 12, 2], "15": [3, 11],
-};
 
 type Invoice = ReturnType<typeof calculateGstInvoice> & {
   number: string; date: string; orderId: string; customer: string; address: string;
   place: string; seller: string; gstin: string; sellerAddress: string;
+  comboDetails?: (ComboDetail | null | undefined)[];
 };
 const escape = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, (ch) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!);
@@ -26,7 +23,34 @@ const shortNames: Readonly<Record<string, string | undefined>> = {
   "12": "SPF 50 Sunscreen Lotion 100 ml",
 };
 type ComboDetail = { name: string; mrpUnit?: number; regularUnit: number; discountUnit: number };
-function render(inv: Invoice, preview = false, details: readonly (ComboDetail | undefined)[] = []) {
+type PreviewItem = Parameters<typeof calculateGstInvoice>[0]["items"][number];
+async function itemizeCombos(db: Pick<PoolConnection, "query">, original: PreviewItem[]) {
+  const required = [...new Set(original.flatMap(item => comboMembers[item.id] ?? []))];
+  const catalog = new Map<number, { name: string; unit: number; mrpUnit?: number }>();
+  if (required.length) {
+    const [components] = await db.query<RowDataPacket[]>(
+      `SELECT id, name, price, old_price FROM store_products WHERE id IN (${required.map(() => "?").join(",")})`, required);
+    for (const row of components) catalog.set(Number(row.id), { name: String(row.name),
+      unit: Math.round(Number(row.price) * 100),
+      mrpUnit: Number(row.old_price) > 0 ? Math.round(Number(row.old_price) * 100) : undefined });
+  }
+  const details: (ComboDetail | undefined)[] = [];
+  const items = original.flatMap<PreviewItem>((item, previewComboGroup) => {
+    const ids = comboMembers[item.id];
+    if (!ids) { details.push(undefined); return [{ ...item, previewComboGroup: undefined }]; }
+    const prices = ids.map(sku => catalog.get(sku)?.unit ?? 0);
+    const unit = Math.round(item.price * 100);
+    if (unit > prices.reduce((a, b) => a + b, 0)) throw new Error("Current standalone prices are below the combo sale price.");
+    const split = allocateComboPreview(unit, prices);
+    return ids.map((sku, i) => {
+      details.push({ name: item.name.split("|")[0].trim(), mrpUnit: catalog.get(sku)?.mrpUnit,
+        regularUnit: prices[i], discountUnit: prices[i] - split[i] });
+      return { id: String(sku), name: catalog.get(sku)!.name, qty: item.qty, price: split[i] / 100, previewComboGroup };
+    });
+  });
+  return { items, details };
+}
+function render(inv: Invoice, preview = false, details = inv.comboDetails ?? []) {
   const e = escape, t = inv.totals;
   const rows = inv.lines.map((l, i) => {
     const d = details[i];
@@ -60,7 +84,7 @@ function render(inv: Invoice, preview = false, details: readonly (ComboDetail | 
   <p><b>Invoice:</b> ${e(inv.number)} · ${e(inv.date)}<br>Order: ${e(inv.orderId)}</p>
   <p><b>Bill to / Ship to</b><br>${e(inv.customer)}<br>${e(inv.address)}<br>Place of supply: ${e(inv.place)}</p>
   <table><colgroup><col style="width:41%"><col style="width:9%"><col style="width:17%"><col style="width:16%"><col style="width:17%"></colgroup><thead><tr><th>Product</th><th>Qty</th><th>Taxable</th><th>GST</th><th>Total</th></tr></thead><tbody>${rows}</tbody></table>
-  ${details.some(Boolean) ? "<p>Combo split uses current standalone prices for reference only; it does not determine supply classification.</p>" : ""}
+  ${preview && details.some(Boolean) ? "<p>Combo split uses current standalone prices for reference only; it does not determine supply classification.</p>" : ""}
   <dl class="totals">${details.some(Boolean) ? `<div><dt>Before combo discount</dt><dd>₹${amount(t.gross + discount)}</dd></div><div><dt>Combo discount</dt><dd>−₹${amount(discount)}</dd></div>` : ""}${totals}</dl>
   ${preview ? "" : "<p>Reverse charge: No</p>"}<button onclick="window.print()">${preview ? "Print preview" : "Print invoice"}</button></html>`,
   { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
@@ -85,31 +109,7 @@ export async function POST(request: Request) {
         return new Response("Verify the delivery state first.", {status: 409});
       }
       const local = String(o.state).trim().toLowerCase() === "maharashtra";
-      type PreviewItem = Parameters<typeof calculateGstInvoice>[0]["items"][number];
-      const original: PreviewItem[] = JSON.parse(o.items_json);
-      const required = [...new Set(original.flatMap(item => comboMembers[item.id] ?? []))];
-      const catalog = new Map<number, { name: string; unit: number; mrpUnit?: number }>();
-      if (required.length) {
-        const [components] = await database().query<RowDataPacket[]>(
-          `SELECT id, name, price, old_price FROM store_products WHERE id IN (${required.map(() => "?").join(",")})`, required);
-        for (const row of components) catalog.set(Number(row.id), { name: String(row.name),
-          unit: Math.round(Number(row.price) * 100),
-          mrpUnit: Number(row.old_price) > 0 ? Math.round(Number(row.old_price) * 100) : undefined });
-      }
-      const details: (ComboDetail | undefined)[] = [];
-      const items = original.flatMap<PreviewItem>((item, previewComboGroup) => {
-        const ids = comboMembers[item.id];
-        if (!ids) { details.push(undefined); return [{ ...item, previewComboGroup: undefined }]; }
-        const prices = ids.map(sku => catalog.get(sku)?.unit ?? 0);
-        const unit = Math.round(item.price * 100);
-        if (unit > prices.reduce((a, b) => a + b, 0)) throw new Error("Current standalone prices are below the combo sale price.");
-        const split = allocateComboPreview(unit, prices);
-        return ids.map((sku, i) => {
-          details.push({ name: item.name.split("|")[0].trim(), mrpUnit: catalog.get(sku)?.mrpUnit,
-            regularUnit: prices[i], discountUnit: prices[i] - split[i] });
-          return { id: String(sku), name: catalog.get(sku)!.name, qty: item.qty, price: split[i] / 100, previewComboGroup };
-        });
-      });
+      const { items, details } = await itemizeCombos(database(), JSON.parse(o.items_json));
       const tax = calculateGstInvoice({ items, total: Number(o.total),
         shipping: Number(o.shipping), interstate: !local }, { ...quotationGst, ...enabledSaleTax });
       return render({ ...tax, number: "PREVIEW", orderId: id, date: "Not issued", customer: o.customer_name,
@@ -148,8 +148,9 @@ export async function POST(request: Request) {
     if (!o || !Array.isArray(items) || !canIssueGstInvoice({
       source: o.source, paymentStatus: o.payment_status, status: o.status,
       state: String(o.state), shipping: Number(o.shipping), items,
-    })) throw new Error("Issuance requires a confirmed, paid Maharashtra website order with no shipping charge and only invoice-enabled standalone products.");
-    const tax = calculateGstInvoice({ items: items.map(({ id, name, qty, price }) => ({ id, name, qty, price })), total: Number(o.total),
+    })) throw new Error("Issuance requires a confirmed, paid Maharashtra website order with no shipping charge and only invoice-enabled products or combos.");
+    const itemized = await itemizeCombos(c, items);
+    const tax = calculateGstInvoice({ items: itemized.items, total: Number(o.total),
       shipping: Number(o.shipping), interstate: false }, enabledSaleTax);
     const dateParts = new Intl.DateTimeFormat("en-IN", {timeZone:"Asia/Kolkata", year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
     const part = (type: Intl.DateTimeFormatPartTypes) => dateParts.find(p => p.type === type)!.value;
@@ -160,7 +161,7 @@ export async function POST(request: Request) {
     await c.execute("INSERT INTO gst_invoice_sequence (fiscal_year,last_number) VALUES (?,1) ON DUPLICATE KEY UPDATE last_number=last_number+1", [fiscal]);
     const [seq] = await c.query<RowDataPacket[]>("SELECT last_number FROM gst_invoice_sequence WHERE fiscal_year=?", [fiscal]);
     const inv: Invoice = { ...tax, number: `AQ${fiscal}-${String(seq[0].last_number).padStart(8,"0")}`,
-      date, orderId:id, customer:o.customer_name, place:"Maharashtra (27)", seller, gstin, sellerAddress,
+      date, orderId:id, customer:o.customer_name, place:"Maharashtra (27)", seller, gstin, sellerAddress, comboDetails: itemized.details,
       address:[o.address_line1,o.address_line2,o.landmark,o.city,o.state,o.pincode].filter(Boolean).join(", ") };
     await c.execute("INSERT INTO gst_invoices (order_id,invoice_number,snapshot) VALUES (?,?,?)", [id, inv.number, JSON.stringify(inv)]);
     await c.commit();

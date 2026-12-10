@@ -21,6 +21,7 @@ globalThis.invoiceTestDb = {
   getConnection: async () => ({
     beginTransaction: async () => {}, commit: async () => {}, rollback: async () => {}, release() {},
     async query(sql, [key]) {
+      if (sql.includes("FROM store_products")) return globalThis.invoiceTestDb.query(sql, arguments[1]);
       if (sql.includes("FROM orders")) return [[order].filter(o => o.id === key)];
       if (sql.includes("SELECT snapshot")) return [snapshots.has(key) ? [{ snapshot: snapshots.get(key) }] : []];
       if (sql.includes("SELECT last_number")) return [[{ last_number: sequence }]];
@@ -103,7 +104,8 @@ const eligible = { source: "website", paymentStatus: "paid", status: "confirmed"
 assert.equal(canIssueGstInvoice({ ...eligible, items: [{ id: "11" }] }), true);
 assert.equal(canIssueGstInvoice({ ...eligible, items: [{ id: "2" }] }), true);
 for (const id of ["7", "8", "9", "10", "12"]) assert.equal(canIssueGstInvoice({ ...eligible, items: [{ id }] }), true);
-for (const id of ["13", "14", "15", "toString"]) assert.equal(canIssueGstInvoice({ ...eligible, items: [{ id }] }), false);
+for (const id of ["13", "14", "15"]) assert.equal(canIssueGstInvoice({ ...eligible, items: [{ id }] }), true);
+assert.equal(canIssueGstInvoice({ ...eligible, items: [{ id: "toString" }] }), false);
 assert.equal(canIssueGstInvoice({ ...eligible, shipping: 75, items: [{ id: "3" }] }), false);
 if (!pool) {
   order.id = "AQ-COMBO-000015";
@@ -119,8 +121,16 @@ if (!pool) {
   assert.match(comboHtml, /<dt>Paid total<\/dt><dd>₹899\.00<\/dd>/);
   assert.match(comboHtml, /<dt>Total GST<\/dt><dd>₹42\.81<\/dd>/);
   assert.match(comboHtml, /<dt>Taxable<\/dt><dd>₹856\.19<\/dd>/);
-  assert.equal((await print(order.id)).status, 409);
-  assert.equal(snapshots.size, 1);
+  const comboInvoice = await print(order.id);
+  assert.equal(comboInvoice.status, 200);
+  const invoiceHtml = await comboInvoice.text();
+  assert.match(invoiceHtml, /<h2>Tax Invoice<\/h2>/);
+  assert.match(invoiceHtml, /<dt>Total GST<\/dt><dd>₹42\.81<\/dd>/);
+  assert.match(invoiceHtml, /HSN 33059011/);
+  assert.match(invoiceHtml, /HSN 33051090/);
+  assert.match(invoiceHtml, /<dt>Combo discount<\/dt><dd>−₹99\.00<\/dd>/);
+  assert.equal(await (await print(order.id)).text(), invoiceHtml);
+  assert.equal(snapshots.size, 2);
   for (const [sku, name] of [["13", "De Pigment Skincare Combo"], ["14", "Skin Up Skincare Combo"]]) {
     order.id = `AQ-COMBO-0000${sku}`;
     order.total = 1599;
@@ -133,6 +143,13 @@ if (!pool) {
     assert.match(skinHtml, /<dt>Taxable<\/dt><dd>₹1355\.08<\/dd>/);
     assert.match(skinHtml, /<dt>Total GST<\/dt><dd>₹243\.92<\/dd>/);
     assert.match(skinHtml, /<dt>Paid total<\/dt><dd>₹1599\.00<\/dd>/);
+    const issued = await print(order.id);
+    assert.equal(issued.status, 200);
+    const issuedHtml = await issued.text();
+    assert.match(issuedHtml, /<h2>Tax Invoice<\/h2>/);
+    assert.match(issuedHtml, /<dt>Total GST<\/dt><dd>₹243\.92<\/dd>/);
+    assert.match(issuedHtml, /<dt>Paid total<\/dt><dd>₹1599\.00<\/dd>/);
+    assert.equal(await (await print(order.id)).text(), issuedHtml);
   }
   order.id = "AQ-FACE-000002";
   order.total = 299;

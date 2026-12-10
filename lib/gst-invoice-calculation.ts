@@ -12,6 +12,9 @@ export const quotationGst = {
 } as const;
 
 export type SaleTax = { hsn: string; rate: number };
+export const comboMembers: Readonly<Record<string, readonly number[] | undefined>> = {
+  "13": [9, 7, 12, 2], "14": [8, 7, 12, 2], "15": [3, 11],
+};
 export const enabledSaleTax = {
   "2": { hsn: "340130", rate: 18 },
   "3": quotationGst["3"],
@@ -31,7 +34,8 @@ export function canIssueGstInvoice(order: {
     ["confirmed", "packed", "shipped", "delivered"].includes(order.status ?? "") &&
     order.state.trim().toLowerCase() === "maharashtra" && order.shipping === 0 &&
     order.items.length > 0 &&
-    order.items.every(({ id }) => typeof id === "string" && Object.hasOwn(enabledSaleTax, id));
+    order.items.every(({ id }) => typeof id === "string" &&
+      (Object.hasOwn(enabledSaleTax, id) || Object.hasOwn(comboMembers, id)));
 }
 type Line = { id: string; name: string; qty: number; price: number; previewComboGroup?: number };
 
