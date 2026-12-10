@@ -94,6 +94,38 @@ export function PrintOrderReceipt({ order }: { order: PrintOrder }) {
   </>;
 }
 
+export function GstInvoiceBatch({ orders }: { orders: PrintOrder[] }) {
+  const eligible = orders.filter(order => canIssueGstInvoice(order) &&
+    (order.status === "confirmed" || order.status === "packed"));
+  const [selected, setSelected] = useState<string[]>([]);
+  const chosen = eligible.filter(order => selected.includes(order.id));
+  return <details className="order-print-help no-print">
+    <summary><strong>Print GST Invoice Batch (4 × 6 in)</strong></summary>
+    <p>Paid, confirmed or packed website orders eligible for GST invoicing. No courier label is needed. First print issues the invoice; reprint keeps the same number.</p>
+    <form action="/api/admin/gst-invoice" method="post" target="_blank">
+      <input type="hidden" name="mode" value="batch" />
+      {eligible.length === 0 && <p>No eligible confirmed orders awaiting shipping.</p>}
+      {eligible.length > 0 && <>
+        <button type="button" onClick={() => setSelected(eligible.slice(0, 50).map(order => order.id))}>
+          {eligible.length > 50 ? "Select first 50" : "Select all"}
+        </button>{" "}
+        <button type="button" onClick={() => setSelected([])}>Clear selection</button>
+        {eligible.map(order => <div key={order.id}><label>
+          <input type="checkbox" name="orderIds" value={order.id} checked={selected.includes(order.id)}
+            onChange={event => {
+              const checked = event.target.checked;
+              setSelected(current => checked ? [...current, order.id] : current.filter(id => id !== order.id));
+            }} /> {order.id} — {order.customerName}
+        </label></div>)}
+        <button className="primary" type="submit" disabled={!chosen.length || chosen.length > 50}>
+          Issue / Reprint selected invoices ({chosen.length})
+        </button>
+        {chosen.length > 50 && <p>Choose at most 50 orders per batch.</p>}
+      </>}
+    </form>
+  </details>;
+}
+
 export function ParcelPrint({ orders }: { orders: PrintOrder[] }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [labels, setLabels] = useState<Record<string, Label>>({});

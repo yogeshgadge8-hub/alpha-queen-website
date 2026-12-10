@@ -187,6 +187,20 @@ if (!pool) {
     assert.ok(skinHtml.includes(`<dt>Paid total</dt><dd>₹${price.toFixed(2)}</dd>`));
     assert.equal(await (await print(order.id)).text(), skinHtml);
   }
+  const batch = (ids) => POST(new Request("https://example.test/api/admin/gst-invoice", {
+    method: "POST", headers: { "sec-fetch-site": "same-origin" },
+    body: new URLSearchParams([["mode", "batch"], ...ids.map(id => ["orderIds", id])]),
+  }));
+  const countBeforeBatch = snapshots.size;
+  const combined = await batch(["AQ-TEST-000001", "AQ-FACE-000002", "AQ-FACE-000002", "AQ-MISSING-0000"]);
+  assert.equal(combined.status, 200);
+  const combinedHtml = await combined.text();
+  assert.match(combinedHtml, /2 ready · 1 skipped/);
+  assert.equal((combinedHtml.match(/<main class="gst-invoice">/g) ?? []).length, 2);
+  assert.match(combinedHtml, /Print all invoices/);
+  assert.match(combinedHtml, /AQ-MISSING-0000/);
+  assert.equal(snapshots.size, countBeforeBatch);
+  assert.equal((await batch([])).status, 400);
 }
 console.log(`Invoice issue/reprint passed with ${pool ? "real MySQL" : "simulated DB"}: same invoice number and frozen amounts; no duplicate invoice.`);
 } finally {

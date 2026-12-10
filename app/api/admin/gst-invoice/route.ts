@@ -78,7 +78,7 @@ function render(inv: Invoice, preview = false, details = inv.comboDetails ?? [])
     .totals .paid{border-top:1px solid #222;margin-top:.7mm;padding-top:1mm}
     @media print{button{display:none}}
   </style>
-  <header><h1>${e(inv.seller)}</h1><h2>${preview ? "GST breakdown preview" : "Tax Invoice"}</h2></header>
+  <main class="gst-invoice"><header><h1>${e(inv.seller)}</h1><h2>${preview ? "GST breakdown preview" : "Tax Invoice"}</h2></header>
   ${preview ? "<p><b>Preview only — not a GST tax invoice.</b> Uses configured sales codes where available and supplier reference codes otherwise. No invoice number was issued.</p>" : ""}
   <p><b>Sold by</b><br>${e(inv.sellerAddress)}<br>GSTIN: ${e(inv.gstin)}</p>
   <p><b>Invoice:</b> ${e(inv.number)} · ${e(inv.date)}<br>Order: ${e(inv.orderId)}</p>
@@ -86,7 +86,7 @@ function render(inv: Invoice, preview = false, details = inv.comboDetails ?? [])
   <table><colgroup><col style="width:41%"><col style="width:9%"><col style="width:17%"><col style="width:16%"><col style="width:17%"></colgroup><thead><tr><th>Product</th><th>Qty</th><th>Taxable</th><th>GST</th><th>Total</th></tr></thead><tbody>${rows}</tbody></table>
   ${preview && details.some(Boolean) ? "<p>Combo split uses current standalone prices for reference only; it does not determine supply classification.</p>" : ""}
   <dl class="totals">${details.some(Boolean) ? `<div><dt>Before combo discount</dt><dd>₹${amount(t.gross + discount)}</dd></div><div><dt>Combo discount</dt><dd>−₹${amount(discount)}</dd></div>` : ""}${totals}</dl>
-  ${preview ? "" : "<p>Reverse charge: No</p>"}<button onclick="window.print()">${preview ? "Print preview" : "Print invoice"}</button></html>`,
+  ${preview ? "" : "<p>Reverse charge: No</p>"}</main><button onclick="window.print()">${preview ? "Print preview" : "Print invoice"}</button></html>`,
   { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
 }
 
@@ -95,6 +95,7 @@ export async function POST(request: Request) {
     return new Response("Admin access required.", { status: 403 });
   }
   const data = await request.formData();
+  if (data.get("mode") === "batch") return issueBatch(data.getAll("orderIds").map(String));
   const id = String(data.get("orderId") ?? "");
   if (!/^AQ-[A-Z0-9-]{6,37}$/i.test(id)) return new Response("Invalid order.", { status: 400 });
   if (data.get("mode") === "preview") {
@@ -121,6 +122,41 @@ export async function POST(request: Request) {
     }
   }
   if (data.get("mode") !== "issue") return new Response("Choose Issue / Reprint Tax Invoice.", { status: 400 });
+  return issueInvoice(id);
+}
+
+async function issueBatch(requested: string[]) {
+  const ids = [...new Set(requested)];
+  if (!ids.length || ids.length > 50 || ids.some(id => !/^AQ-[A-Z0-9-]{6,37}$/i.test(id))) {
+    return new Response("Select 1–50 valid orders.", { status: 400 });
+  }
+  const documents: string[] = [];
+  const errors: string[] = [];
+  let styles = "";
+  for (const id of ids) {
+    try {
+      const invoice = await issueInvoice(id);
+      const html = await invoice.text();
+      const document = html.match(/<main class="gst-invoice">[\s\S]*?<\/main>/)?.[0];
+      if (!invoice.ok || !document) {
+        errors.push(`<li>${escape(id)}: ${escape(invoice.ok ? "Print layout unavailable. Reprint this invoice individually." : html)}</li>`);
+        continue;
+      }
+      styles ||= html.match(/<style>[\s\S]*?<\/style>/)?.[0] ?? "";
+      documents.push(document);
+    } catch {
+      errors.push(`<li>${escape(id)}: Could not prepare this invoice. Retry individually.</li>`);
+    }
+  }
+  return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><title>GST invoice batch</title>${styles}
+    <style>.gst-invoice + .gst-invoice{break-before:page}.batch-controls{margin:0 0 4mm}@media print{.batch-controls{display:none}}</style>
+    <div class="batch-controls"><h1>GST invoice batch</h1><p>${documents.length} ready · ${errors.length} skipped</p>
+    ${errors.length ? `<ul>${errors.join("")}</ul>` : ""}${documents.length ? '<button onclick="window.print()">Print all invoices (4 × 6 in)</button>' : ""}</div>
+    ${documents.join("")}</html>`, { status: documents.length ? 200 : 409,
+    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+}
+
+async function issueInvoice(id: string) {
   const seller = process.env.GST_INVOICE_SELLER?.trim() || "ALPHA QUEEN";
   const sellerAddress = process.env.GST_INVOICE_ADDRESS?.trim() ||
     "402, B Wing, 4th Floor, Parvati Residency, Manjarwadi Road, Milkat No. 6239, Narayangaon, Warulwadi, Pune, Maharashtra 410504";
