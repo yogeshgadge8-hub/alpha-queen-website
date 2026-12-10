@@ -16,8 +16,12 @@ export const enabledSaleTax = {
   "2": { hsn: "340130", rate: 18 },
   "3": quotationGst["3"],
   "7": quotationGst["7"],
+  // Sales classifications confirmed by the merchant's CA.
+  "8": { hsn: "33049910", rate: 18 },
+  "9": { hsn: "33049910", rate: 18 },
   "10": quotationGst["10"],
   "11": quotationGst["11"],
+  "12": { hsn: "33049930", rate: 18 },
 } as const;
 export function canIssueGstInvoice(order: {
   source?: string; paymentStatus?: string; status?: string; state: string;

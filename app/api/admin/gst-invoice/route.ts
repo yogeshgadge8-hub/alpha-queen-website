@@ -148,7 +148,7 @@ export async function POST(request: Request) {
     if (!o || !Array.isArray(items) || !canIssueGstInvoice({
       source: o.source, paymentStatus: o.payment_status, status: o.status,
       state: String(o.state), shipping: Number(o.shipping), items,
-    })) throw new Error("Issuance requires a confirmed, paid Maharashtra website order with no shipping charge and only invoice-enabled products (Face Wash, Hair Oil, Moisturizing Lotion, Multani Mitti Soap 3-pack or Shampoo).");
+    })) throw new Error("Issuance requires a confirmed, paid Maharashtra website order with no shipping charge and only invoice-enabled standalone products.");
     const tax = calculateGstInvoice({ items: items.map(({ id, name, qty, price }) => ({ id, name, qty, price })), total: Number(o.total),
       shipping: Number(o.shipping), interstate: false }, enabledSaleTax);
     const dateParts = new Intl.DateTimeFormat("en-IN", {timeZone:"Asia/Kolkata", year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());

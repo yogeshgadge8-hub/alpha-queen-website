@@ -102,8 +102,8 @@ assert.equal((await print(order.id, "")).status, 400);
 const eligible = { source: "website", paymentStatus: "paid", status: "confirmed", state: "Maharashtra", shipping: 0 };
 assert.equal(canIssueGstInvoice({ ...eligible, items: [{ id: "11" }] }), true);
 assert.equal(canIssueGstInvoice({ ...eligible, items: [{ id: "2" }] }), true);
-for (const id of ["7", "10"]) assert.equal(canIssueGstInvoice({ ...eligible, items: [{ id }] }), true);
-for (const id of ["8", "9", "12", "13", "14", "15", "toString"]) assert.equal(canIssueGstInvoice({ ...eligible, items: [{ id }] }), false);
+for (const id of ["7", "8", "9", "10", "12"]) assert.equal(canIssueGstInvoice({ ...eligible, items: [{ id }] }), true);
+for (const id of ["13", "14", "15", "toString"]) assert.equal(canIssueGstInvoice({ ...eligible, items: [{ id }] }), false);
 assert.equal(canIssueGstInvoice({ ...eligible, shipping: 75, items: [{ id: "3" }] }), false);
 if (!pool) {
   order.id = "AQ-COMBO-000015";
@@ -154,6 +154,22 @@ if (!pool) {
   assert.match(soapHtml, /<dt>Total GST<\/dt><dd>₹14\.24<\/dd>/);
   assert.match(soapHtml, /<dt>Paid total<\/dt><dd>₹299\.00<\/dd>/);
   assert.equal(await (await print(order.id)).text(), soapHtml);
+  for (const [sku, name, price, hsn, gst] of [
+    ["8", "Skin Up Face Serum", 599, "33049910", "91.37"],
+    ["9", "De Pigment Face Serum", 599, "33049910", "91.37"],
+    ["12", "SPF 50 Sunscreen Lotion", 449, "33049930", "68.49"],
+  ]) {
+    order.id = `AQ-SKIN-0000${sku}`;
+    order.total = price;
+    order.items_json = JSON.stringify([{ id: sku, name, qty: 1, price }]);
+    const skin = await print(order.id);
+    assert.equal(skin.status, 200);
+    const skinHtml = await skin.text();
+    assert.ok(skinHtml.includes(`HSN ${hsn}</small>`));
+    assert.ok(skinHtml.includes(`<dt>Total GST</dt><dd>₹${gst}</dd>`));
+    assert.ok(skinHtml.includes(`<dt>Paid total</dt><dd>₹${price.toFixed(2)}</dd>`));
+    assert.equal(await (await print(order.id)).text(), skinHtml);
+  }
 }
 console.log(`Invoice issue/reprint passed with ${pool ? "real MySQL" : "simulated DB"}: same invoice number and frozen amounts; no duplicate invoice.`);
 } finally {
