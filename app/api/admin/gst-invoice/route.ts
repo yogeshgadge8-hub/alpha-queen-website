@@ -25,12 +25,12 @@ const shortNames: Readonly<Record<string, string | undefined>> = {
   "11": "Fermented Rice Water Shampoo 300 ml",
   "12": "SPF 50 Sunscreen Lotion 100 ml",
 };
-type ComboDetail = { name: string; regularUnit: number; discountUnit: number };
+type ComboDetail = { name: string; mrpUnit?: number; regularUnit: number; discountUnit: number };
 function render(inv: Invoice, preview = false, details: readonly (ComboDetail | undefined)[] = []) {
   const e = escape, t = inv.totals;
   const rows = inv.lines.map((l, i) => {
     const d = details[i];
-    return `<tr><td><b>${e(shortNames[l.id] ?? l.name)}</b><small>HSN ${e(l.hsn)}</small>${d ? `<small>${e(d.name)} · Regular ₹${amount(d.regularUnit)} · Discount ₹${amount(d.discountUnit)} per unit</small>` : ""}</td><td>${l.qty}</td><td>${amount(l.taxable)}</td><td>${amount(l.cgst + l.sgst + l.igst)}<small>${l.rate}%</small></td><td>${amount(l.gross)}</td></tr>`;
+    return `<tr><td><b>${e(shortNames[l.id] ?? l.name)}</b><small>HSN ${e(l.hsn)}</small>${d ? `<small>${e(d.name)} · Per unit: ${d.mrpUnit ? `MRP ₹${amount(d.mrpUnit)} · ` : ""}Selling ₹${amount(d.regularUnit)} · Discount ₹${amount(d.discountUnit)} · Final ₹${amount(d.regularUnit - d.discountUnit)}</small>` : ""}</td><td>${l.qty}</td><td>${amount(l.taxable)}</td><td>${amount(l.cgst + l.sgst + l.igst)}<small>${l.rate}%</small></td><td>${amount(l.gross)}</td></tr>`;
   }).join("");
   const discount = details.reduce((sum, detail, i) => sum + (detail?.discountUnit ?? 0) * inv.lines[i].qty, 0);
   const totals = [["Taxable", t.taxable], ["CGST", t.cgst], ["SGST", t.sgst], ["IGST", t.igst],
@@ -88,11 +88,13 @@ export async function POST(request: Request) {
       type PreviewItem = Parameters<typeof calculateGstInvoice>[0]["items"][number];
       const original: PreviewItem[] = JSON.parse(o.items_json);
       const required = [...new Set(original.flatMap(item => comboMembers[item.id] ?? []))];
-      const catalog = new Map<number, { name: string; unit: number }>();
+      const catalog = new Map<number, { name: string; unit: number; mrpUnit?: number }>();
       if (required.length) {
         const [components] = await database().query<RowDataPacket[]>(
-          `SELECT id, name, price FROM store_products WHERE id IN (${required.map(() => "?").join(",")})`, required);
-        for (const row of components) catalog.set(Number(row.id), { name: String(row.name), unit: Math.round(Number(row.price) * 100) });
+          `SELECT id, name, price, old_price FROM store_products WHERE id IN (${required.map(() => "?").join(",")})`, required);
+        for (const row of components) catalog.set(Number(row.id), { name: String(row.name),
+          unit: Math.round(Number(row.price) * 100),
+          mrpUnit: Number(row.old_price) > 0 ? Math.round(Number(row.old_price) * 100) : undefined });
       }
       const details: (ComboDetail | undefined)[] = [];
       const items = original.flatMap(item => {
@@ -103,7 +105,8 @@ export async function POST(request: Request) {
         if (unit > prices.reduce((a, b) => a + b, 0)) throw new Error("Current standalone prices are below the combo sale price.");
         const split = allocateComboPreview(unit, prices);
         return ids.map((sku, i) => {
-          details.push({ name: item.name.split("|")[0].trim(), regularUnit: prices[i], discountUnit: prices[i] - split[i] });
+          details.push({ name: item.name.split("|")[0].trim(), mrpUnit: catalog.get(sku)?.mrpUnit,
+            regularUnit: prices[i], discountUnit: prices[i] - split[i] });
           return { id: String(sku), name: catalog.get(sku)!.name, qty: item.qty, price: split[i] / 100 };
         });
       });

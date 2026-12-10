@@ -13,7 +13,7 @@ const order = {
 };
 globalThis.invoiceTestDb = {
   query: async (sql, args) => sql.includes("FROM store_products")
-    ? [[{ id: 3, name: "Hair Oil", price: 499 }, { id: 11, name: "Shampoo", price: 499 }]]
+    ? [[{ id: 3, name: "Hair Oil", price: 499, old_price: 549 }, { id: 11, name: "Shampoo", price: 499 }]]
     : [args?.[0] === order.id ? [order] : []],
   getConnection: async () => ({
     beginTransaction: async () => {}, commit: async () => {}, rollback: async () => {}, release() {},
@@ -110,6 +110,7 @@ if (!pool) {
   const comboHtml = await combo.text();
   assert.match(comboHtml, /HSN 33059011/);
   assert.match(comboHtml, /HSN 33051090/);
+  assert.match(comboHtml, /MRP ₹549\.00 · Selling ₹499\.00 · Discount ₹49\.50 · Final ₹449\.50/);
   assert.match(comboHtml, /<dt>Combo discount<\/dt><dd>−₹99\.00<\/dd>/);
   assert.match(comboHtml, /<dt>Paid total<\/dt><dd>₹899\.00<\/dd>/);
   assert.equal((await print(order.id)).status, 409);
