@@ -2,6 +2,11 @@ import type { RowDataPacket } from "mysql2/promise";
 import { currentAdmin } from "@/db/admin-auth";
 import { database, ensureSchema } from "@/db/mysql";
 import { calculateGstInvoice, quotationGst, enabledSaleTax, canIssueGstInvoice } from "@/lib/gst-invoice-calculation";
+import { allocateComboPreview } from "@/lib/combo-invoice-preview";
+
+const comboMembers: Readonly<Record<string, readonly number[] | undefined>> = {
+  "13": [9, 7, 12, 2], "14": [8, 7, 12, 2], "15": [3, 11],
+};
 
 type Invoice = ReturnType<typeof calculateGstInvoice> & {
   number: string; date: string; orderId: string; customer: string; address: string;
@@ -20,9 +25,14 @@ const shortNames: Readonly<Record<string, string | undefined>> = {
   "11": "Fermented Rice Water Shampoo 300 ml",
   "12": "SPF 50 Sunscreen Lotion 100 ml",
 };
-function render(inv: Invoice, preview = false) {
+type ComboDetail = { name: string; regularUnit: number; discountUnit: number };
+function render(inv: Invoice, preview = false, details: readonly (ComboDetail | undefined)[] = []) {
   const e = escape, t = inv.totals;
-  const rows = inv.lines.map(l => `<tr><td><b>${e(shortNames[l.id] ?? l.name)}</b><small>HSN ${e(l.hsn)}</small></td><td>${l.qty}</td><td>${amount(l.taxable)}</td><td>${amount(l.cgst + l.sgst + l.igst)}<small>${l.rate}%</small></td><td>${amount(l.gross)}</td></tr>`).join("");
+  const rows = inv.lines.map((l, i) => {
+    const d = details[i];
+    return `<tr><td><b>${e(shortNames[l.id] ?? l.name)}</b><small>HSN ${e(l.hsn)}</small>${d ? `<small>${e(d.name)} · Regular ₹${amount(d.regularUnit)} · Discount ₹${amount(d.discountUnit)} per unit</small>` : ""}</td><td>${l.qty}</td><td>${amount(l.taxable)}</td><td>${amount(l.cgst + l.sgst + l.igst)}<small>${l.rate}%</small></td><td>${amount(l.gross)}</td></tr>`;
+  }).join("");
+  const discount = details.reduce((sum, detail, i) => sum + (detail?.discountUnit ?? 0) * inv.lines[i].qty, 0);
   const totals = [["Taxable", t.taxable], ["CGST", t.cgst], ["SGST", t.sgst], ["IGST", t.igst],
     ["Total GST", t.cgst + t.sgst + t.igst], ["Paid total", t.gross]]
     .map(([label, value], i) => `<div class="${i === 5 ? "paid" : i === 4 ? "total-gst" : ""}"><dt>${label}</dt><dd>₹${amount(Number(value))}</dd></div>`).join("");
@@ -50,7 +60,8 @@ function render(inv: Invoice, preview = false) {
   <p><b>Invoice:</b> ${e(inv.number)} · ${e(inv.date)}<br>Order: ${e(inv.orderId)}</p>
   <p><b>Bill to / Ship to</b><br>${e(inv.customer)}<br>${e(inv.address)}<br>Place of supply: ${e(inv.place)}</p>
   <table><colgroup><col style="width:41%"><col style="width:9%"><col style="width:17%"><col style="width:16%"><col style="width:17%"></colgroup><thead><tr><th>Product</th><th>Qty</th><th>Taxable</th><th>GST</th><th>Total</th></tr></thead><tbody>${rows}</tbody></table>
-  <dl class="totals">${totals}</dl>
+  ${details.some(Boolean) ? "<p>Combo split uses current standalone prices for reference only; it does not determine supply classification.</p>" : ""}
+  <dl class="totals">${details.some(Boolean) ? `<div><dt>Before combo discount</dt><dd>₹${amount(t.gross + discount)}</dd></div><div><dt>Combo discount</dt><dd>−₹${amount(discount)}</dd></div>` : ""}${totals}</dl>
   ${preview ? "" : "<p>Reverse charge: No</p>"}<button onclick="window.print()">${preview ? "Print preview" : "Print invoice"}</button></html>`,
   { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
 }
@@ -74,12 +85,34 @@ export async function POST(request: Request) {
         return new Response("Verify the delivery state first.", {status: 409});
       }
       const local = String(o.state).trim().toLowerCase() === "maharashtra";
-      const tax = calculateGstInvoice({ items: JSON.parse(o.items_json), total: Number(o.total),
+      type PreviewItem = Parameters<typeof calculateGstInvoice>[0]["items"][number];
+      const original: PreviewItem[] = JSON.parse(o.items_json);
+      const required = [...new Set(original.flatMap(item => comboMembers[item.id] ?? []))];
+      const catalog = new Map<number, { name: string; unit: number }>();
+      if (required.length) {
+        const [components] = await database().query<RowDataPacket[]>(
+          `SELECT id, name, price FROM store_products WHERE id IN (${required.map(() => "?").join(",")})`, required);
+        for (const row of components) catalog.set(Number(row.id), { name: String(row.name), unit: Math.round(Number(row.price) * 100) });
+      }
+      const details: (ComboDetail | undefined)[] = [];
+      const items = original.flatMap(item => {
+        const ids = comboMembers[item.id];
+        if (!ids) { details.push(undefined); return [item]; }
+        const prices = ids.map(sku => catalog.get(sku)?.unit ?? 0);
+        const unit = Math.round(item.price * 100);
+        if (unit > prices.reduce((a, b) => a + b, 0)) throw new Error("Current standalone prices are below the combo sale price.");
+        const split = allocateComboPreview(unit, prices);
+        return ids.map((sku, i) => {
+          details.push({ name: item.name.split("|")[0].trim(), regularUnit: prices[i], discountUnit: prices[i] - split[i] });
+          return { id: String(sku), name: catalog.get(sku)!.name, qty: item.qty, price: split[i] / 100 };
+        });
+      });
+      const tax = calculateGstInvoice({ items, total: Number(o.total),
         shipping: Number(o.shipping), interstate: !local }, quotationGst);
       return render({ ...tax, number: "PREVIEW", orderId: id, date: "Not issued", customer: o.customer_name,
         place: o.state, seller: "ALPHA QUEEN", gstin: "27DXPPG1221Q1Z2",
         sellerAddress: "402, B Wing, 4th Floor, Parvati Residency, Manjarwadi Road, Narayangaon, Warulwadi, Pune, Maharashtra 410504",
-        address: [o.address_line1,o.address_line2,o.landmark,o.city,o.state,o.pincode].filter(Boolean).join(", ") }, true);
+        address: [o.address_line1,o.address_line2,o.landmark,o.city,o.state,o.pincode].filter(Boolean).join(", ") }, true, details);
     } catch {
       return new Response("Preview unavailable for this order. Check that each item has a quotation HSN and that order totals match.", {status: 409});
     }

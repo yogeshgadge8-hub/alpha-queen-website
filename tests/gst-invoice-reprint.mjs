@@ -12,7 +12,9 @@ const order = {
   items_json: JSON.stringify([{ id: "3", name: "Alpha Queen Hair Oil | Long listing description", qty: 1, price: 499 }]),
 };
 globalThis.invoiceTestDb = {
-  query: async (_sql, args) => [args?.[0] === order.id ? [order] : []],
+  query: async (sql, args) => sql.includes("FROM store_products")
+    ? [[{ id: 3, name: "Hair Oil", price: 499 }, { id: 11, name: "Shampoo", price: 499 }]]
+    : [args?.[0] === order.id ? [order] : []],
   getConnection: async () => ({
     beginTransaction: async () => {}, commit: async () => {}, rollback: async () => {}, release() {},
     async query(sql, [key]) {
@@ -32,6 +34,7 @@ registerHooks({ resolve(specifier, context, next) {
   if (specifier === "@/db/admin-auth") return { url: "data:text/javascript,export const currentAdmin=async()=>true", shortCircuit: true };
   if (specifier === "@/db/mysql") return { url: "data:text/javascript,export const database=()=>globalThis.invoiceTestDb;export const ensureSchema=async()=>{}", shortCircuit: true };
   if (specifier === "@/lib/gst-invoice-calculation") return next(new URL("../lib/gst-invoice-calculation.ts", import.meta.url).href, context);
+  if (specifier === "@/lib/combo-invoice-preview") return next(new URL("../lib/combo-invoice-preview.ts", import.meta.url).href, context);
   return next(specifier, context);
 } });
 const socketPath = process.env.INVOICE_TEST_MYSQL_SOCKET;
@@ -97,6 +100,20 @@ const eligible = { source: "website", paymentStatus: "paid", status: "confirmed"
 assert.equal(canIssueGstInvoice({ ...eligible, items: [{ id: "11" }] }), true);
 for (const id of ["2", "15"]) assert.equal(canIssueGstInvoice({ ...eligible, items: [{ id }] }), false);
 assert.equal(canIssueGstInvoice({ ...eligible, shipping: 75, items: [{ id: "3" }] }), false);
+if (!pool) {
+  order.id = "AQ-COMBO-000015";
+  order.total = 899;
+  order.items_json = JSON.stringify([{ id: "15", name: "Hair Care Combo", qty: 1, price: 899 }]);
+  const combo = await print(order.id, "preview");
+  assert.equal(combo.status, 200);
+  const comboHtml = await combo.text();
+  assert.match(comboHtml, /HSN 33059011/);
+  assert.match(comboHtml, /HSN 33051090/);
+  assert.match(comboHtml, /<dt>Combo discount<\/dt><dd>−₹99\.00<\/dd>/);
+  assert.match(comboHtml, /<dt>Paid total<\/dt><dd>₹899\.00<\/dd>/);
+  assert.equal((await print(order.id)).status, 409);
+  assert.equal(snapshots.size, 1);
+}
 console.log(`Invoice issue/reprint passed with ${pool ? "real MySQL" : "simulated DB"}: same invoice number and frozen amounts; no duplicate invoice.`);
 } finally {
   await pool?.end();
