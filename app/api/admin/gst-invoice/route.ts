@@ -45,7 +45,7 @@ function render(inv: Invoice, preview = false) {
     @media print{button{display:none}}
   </style>
   <header><h1>${e(inv.seller)}</h1><h2>${preview ? "GST breakdown preview" : "Tax Invoice"}</h2></header>
-  ${preview ? "<p><b>Preview only — not a GST tax invoice.</b> Rates are taken from the supplier quotation for review. No invoice number was issued.</p>" : ""}
+  ${preview ? "<p><b>Preview only — not a GST tax invoice.</b> Uses supplier purchase records for reference. No invoice number was issued.</p>" : ""}
   <p><b>Sold by</b><br>${e(inv.sellerAddress)}<br>GSTIN: ${e(inv.gstin)}</p>
   <p><b>Invoice:</b> ${e(inv.number)} · ${e(inv.date)}<br>Order: ${e(inv.orderId)}</p>
   <p><b>Bill to / Ship to</b><br>${e(inv.customer)}<br>${e(inv.address)}<br>Place of supply: ${e(inv.place)}</p>

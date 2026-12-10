@@ -1,11 +1,12 @@
-// Shukti Sales Quotation 37: purchase classification, not approved sale rates.
+// Shukti Tax Invoice 192, pages 1–2: purchase HSN and GST reference.
+// This map is for previews only, not the live sales invoice configuration.
 export const quotationGst = {
   "2": { hsn: "33049190", rate: 18 },
   "3": { hsn: "33059011", rate: 5 },
-  "7": { hsn: "30049011", rate: 18 },
+  "7": { hsn: "33049930", rate: 18 },
   "8": { hsn: "33049910", rate: 18 },
   "9": { hsn: "33049910", rate: 18 },
-  "10": { hsn: "3401", rate: 5 },
+  "10": { hsn: "34011110", rate: 5 },
   "11": { hsn: "33051090", rate: 5 },
   "12": { hsn: "33049930", rate: 18 },
 } as const;
