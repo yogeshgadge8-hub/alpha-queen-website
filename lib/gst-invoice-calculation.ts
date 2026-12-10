@@ -1,0 +1,47 @@
+// Shukti Sales Quotation 37: purchase classification, not approved sale rates.
+export const quotationGst = {
+  "2": { hsn: "33049190", rate: 18 },
+  "3": { hsn: "33059011", rate: 5 },
+  "7": { hsn: "30049011", rate: 18 },
+  "8": { hsn: "33049910", rate: 18 },
+  "9": { hsn: "33049910", rate: 18 },
+  "10": { hsn: "3401", rate: 5 },
+  "11": { hsn: "33051090", rate: 5 },
+  "12": { hsn: "33049930", rate: 18 },
+} as const;
+
+export type SaleTax = { hsn: string; rate: number };
+type Line = { id: string; name: string; qty: number; price: number };
+
+/** Calculate from explicitly approved sale codes; all returned amounts are in paise. */
+export function calculateGstInvoice(
+  input: { items: Line[]; total: number; shipping: number; interstate: boolean },
+  approvedSalesTax: Readonly<Record<string, SaleTax | undefined>>,
+) {
+  if (!input.items.length || input.shipping !== 0) {
+    throw new Error("An itemized order and confirmed shipping tax treatment are required.");
+  }
+  const lines = input.items.map((item) => {
+    const tax = approvedSalesTax[item.id];
+    if (!tax || !/^\d{4}(?:\d{2}){0,2}$/.test(tax.hsn) ||
+        !Number.isFinite(tax.rate) || tax.rate < 0 || tax.rate > 100) {
+      throw new Error(`No approved sale tax classification for ${item.name}.`);
+    }
+    if (!Number.isSafeInteger(item.qty) || item.qty < 1 ||
+        !Number.isFinite(item.price) || item.price < 0) throw new Error("Invalid invoice item.");
+    const gross = Math.round(item.price * 100) * item.qty;
+    if (!Number.isSafeInteger(gross)) throw new Error("Invalid line amount.");
+    const totalTax = Math.round(gross * tax.rate / (100 + tax.rate));
+    const cgst = input.interstate ? 0 : Math.floor(totalTax / 2);
+    return { ...item, ...tax, gross, taxable: gross - totalTax, cgst,
+      sgst: input.interstate ? 0 : totalTax - cgst, igst: input.interstate ? totalTax : 0 };
+  });
+  const totals = lines.reduce((s, line) => ({
+    gross: s.gross + line.gross, taxable: s.taxable + line.taxable,
+    cgst: s.cgst + line.cgst, sgst: s.sgst + line.sgst, igst: s.igst + line.igst,
+  }), { gross: 0, taxable: 0, cgst: 0, sgst: 0, igst: 0 });
+  if (totals.gross !== Math.round(input.total * 100)) {
+    throw new Error("Invoice line totals do not match the amount paid.");
+  }
+  return { lines, totals };
+}

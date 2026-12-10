@@ -82,6 +82,10 @@ export function PrintOrderReceipt({ order }: { order: PrintOrder }) {
       try { printThermalReceipt(contents.current, `${order.id}-receipt-100x180`); }
       catch (caught) { setError(caught instanceof Error ? caught.message : "Could not print."); }
     }}>Print receipt (10 × 18 cm)</button>
+    <form action="/api/admin/gst-invoice" method="post" target="_blank" style={{ display: "inline" }}>
+      <input type="hidden" name="orderId" value={order.id} />
+      <button type="submit" name="mode" value="preview">Preview GST breakdown (10 × 18 cm)</button>
+    </form>
     {error && <span role="alert">{error}</span>}
     <div ref={contents} hidden><Receipt order={order} /></div>
   </>;
