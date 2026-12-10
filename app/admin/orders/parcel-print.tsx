@@ -20,10 +20,13 @@ const styles = `
   h2 { margin:0; font-size:13pt; }
   p { margin:2mm 0; }
   .reference { border-block:1pt solid; padding:3mm 0; margin:4mm 0; }
-  table { width:100%; border-collapse:collapse; }
+  .receipt-header { display:flex; justify-content:space-between; align-items:baseline; gap:3mm; }
+  .document-type { font-size:10pt; text-align:right; }
+  .disclaimer { font-size:8pt; }
+  .address { margin:0 0 4mm; }
+  table { width:100%; border-collapse:collapse; table-layout:fixed; }
   th, td { padding:2mm 1mm; border-bottom:1px solid #aaa; text-align:left; vertical-align:top; }
-  th:not(:first-child), td:not(:first-child) { text-align:right; }
-  td:nth-child(n+2) { white-space:nowrap; }
+  th:not(:first-child), td:not(:first-child) { text-align:right; white-space:nowrap; font-size:8pt; }
   thead { display:table-header-group; }
   tr, .reference, .totals { break-inside:avoid; }
   .totals { margin:4mm 0 0 auto; max-width:68mm; }
@@ -50,14 +53,21 @@ function printThermalReceipt(contents: HTMLDivElement, title: string) {
 
 function Receipt({ order, awb, sequence }: { order: PrintOrder; awb?: string; sequence?: string }) {
   return <section>
-    <h1>ALPHA QUEEN</h1><p>PAID ORDER RECEIPT · NOT A GST TAX INVOICE</p>
+    <header className="receipt-header"><h1>ALPHA QUEEN</h1><strong className="document-type">Paid order receipt</strong></header>
+    <p className="disclaimer">Not a GST tax invoice</p>
+    <p className="address"><strong>Sold by: ALPHA QUEEN</strong><br />
+      402, B Wing, 4th Floor, Parvati Residency<br />
+      Manjarwadi Road, Milkat No. 6239<br />
+      Narayangaon, Warulwadi, Pune, Maharashtra — 410504<br />
+      <strong>GSTIN:</strong> 27DXPPG1221Q1Z2
+    </p>
     <div className="reference">
       <h2>{order.id}</h2>
       {awb && <p><strong>AWB: {awb}</strong>{sequence && ` · ${sequence}`}</p>}
       <p>{new Date(order.createdAt).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })}</p>
     </div>
-    <p><strong>{order.customerName}</strong><br />{order.addressLine1}, {order.addressLine2}{order.landmark ? `, ${order.landmark}` : ""}<br />{order.city}, {order.state} — {order.pincode}</p>
-    <table><thead><tr><th>Product</th><th>Qty</th><th>Unit</th><th>Amount</th></tr></thead><tbody>{order.items.map((item, index) => <tr key={index}><td>{item.name}</td><td>{item.qty}</td><td>{money(item.price)}</td><td>{money(item.price * item.qty)}</td></tr>)}</tbody></table>
+    <p className="address"><strong>Ship to</strong><br />{order.customerName}<br />{order.addressLine1}, {order.addressLine2}{order.landmark ? `, ${order.landmark}` : ""}<br />{order.city}, {order.state} — {order.pincode}</p>
+    <table><colgroup><col /><col style={{ width: "9mm" }} /><col style={{ width: "16mm" }} /><col style={{ width: "18mm" }} /></colgroup><thead><tr><th>Product</th><th>Qty</th><th>Unit</th><th>Amount</th></tr></thead><tbody>{order.items.map((item, index) => <tr key={index}><td>{item.name}</td><td>{item.qty}</td><td>{money(item.price)}</td><td>{money(item.price * item.qty)}</td></tr>)}</tbody></table>
     <div className="totals"><div><span>Subtotal</span><span>{money(order.subtotal)}</span></div><div><span>Shipping</span><span>{money(order.shipping)}</span></div><div><strong>Paid total</strong><strong>{money(order.total)}</strong></div></div>
   </section>;
 }
