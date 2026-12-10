@@ -5,7 +5,7 @@ export function allocateComboPreview(paidPaise: number, standalonePaise: readonl
     throw new Error("Invalid combo amounts.");
   }
   const weights = standalonePaise.map(BigInt);
-  const total = weights.reduce((sum, n) => sum + n, 0n);
+  const total = weights.reduce((sum, n) => sum + n, BigInt(0));
   const rows = weights.map((weight, i) => {
     const share = BigInt(paidPaise) * weight;
     return { i, base: Number(share / total), remainder: share % total };
