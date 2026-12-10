@@ -145,7 +145,7 @@ export async function POST(request: Request) {
     if (!o || !Array.isArray(items) || !canIssueGstInvoice({
       source: o.source, paymentStatus: o.payment_status, status: o.status,
       state: String(o.state), shipping: Number(o.shipping), items,
-    })) throw new Error("Issuance is available for confirmed, paid Maharashtra website orders containing only standalone Hair Oil and/or Shampoo, with no shipping charge.");
+    })) throw new Error("Issuance is available for confirmed, paid Maharashtra website orders containing only standalone Face Wash, Hair Oil or Shampoo, with no shipping charge.");
     const tax = calculateGstInvoice({ items, total: Number(o.total),
       shipping: Number(o.shipping), interstate: false }, enabledSaleTax);
     const dateParts = new Intl.DateTimeFormat("en-IN", {timeZone:"Asia/Kolkata", year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());

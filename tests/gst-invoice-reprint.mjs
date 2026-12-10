@@ -98,7 +98,8 @@ assert.equal((await print("AQ-TEST-000002")).status, 409);
 assert.equal((await print(order.id, "")).status, 400);
 const eligible = { source: "website", paymentStatus: "paid", status: "confirmed", state: "Maharashtra", shipping: 0 };
 assert.equal(canIssueGstInvoice({ ...eligible, items: [{ id: "11" }] }), true);
-for (const id of ["2", "15"]) assert.equal(canIssueGstInvoice({ ...eligible, items: [{ id }] }), false);
+assert.equal(canIssueGstInvoice({ ...eligible, items: [{ id: "2" }] }), true);
+for (const id of ["15", "toString"]) assert.equal(canIssueGstInvoice({ ...eligible, items: [{ id }] }), false);
 assert.equal(canIssueGstInvoice({ ...eligible, shipping: 75, items: [{ id: "3" }] }), false);
 if (!pool) {
   order.id = "AQ-COMBO-000015";
@@ -113,6 +114,17 @@ if (!pool) {
   assert.match(comboHtml, /<dt>Paid total<\/dt><dd>₹899\.00<\/dd>/);
   assert.equal((await print(order.id)).status, 409);
   assert.equal(snapshots.size, 1);
+  order.id = "AQ-FACE-000002";
+  order.total = 299;
+  order.items_json = JSON.stringify([{ id: "2", name: "Vitamin C Face Wash", qty: 1, price: 299 }]);
+  const face = await print(order.id);
+  assert.equal(face.status, 200);
+  const faceHtml = await face.text();
+  assert.match(faceHtml, /HSN 340130<\/small>/);
+  assert.doesNotMatch(faceHtml, /33049190/);
+  assert.match(faceHtml, /<dt>Total GST<\/dt><dd>₹45\.61<\/dd>/);
+  assert.match(faceHtml, /<dt>Paid total<\/dt><dd>₹299\.00<\/dd>/);
+  assert.equal(await (await print(order.id)).text(), faceHtml);
 }
 console.log(`Invoice issue/reprint passed with ${pool ? "real MySQL" : "simulated DB"}: same invoice number and frozen amounts; no duplicate invoice.`);
 } finally {

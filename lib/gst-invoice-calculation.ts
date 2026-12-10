@@ -12,7 +12,11 @@ export const quotationGst = {
 } as const;
 
 export type SaleTax = { hsn: string; rate: number };
-export const enabledSaleTax = { "3": quotationGst["3"], "11": quotationGst["11"] } as const;
+export const enabledSaleTax = {
+  "2": { hsn: "340130", rate: 18 },
+  "3": quotationGst["3"],
+  "11": quotationGst["11"],
+} as const;
 export function canIssueGstInvoice(order: {
   source?: string; paymentStatus?: string; status?: string; state: string;
   shipping: number; items: readonly { id?: string }[];
@@ -20,7 +24,8 @@ export function canIssueGstInvoice(order: {
   return order.source === "website" && order.paymentStatus === "paid" &&
     ["confirmed", "packed", "shipped", "delivered"].includes(order.status ?? "") &&
     order.state.trim().toLowerCase() === "maharashtra" && order.shipping === 0 &&
-    order.items.length > 0 && order.items.every(({ id }) => id === "3" || id === "11");
+    order.items.length > 0 &&
+    order.items.every(({ id }) => typeof id === "string" && Object.hasOwn(enabledSaleTax, id));
 }
 type Line = { id: string; name: string; qty: number; price: number };
 
