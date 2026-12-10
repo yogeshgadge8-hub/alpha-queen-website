@@ -28,7 +28,7 @@ function render(inv: Invoice, preview = false) {
     .map(([label, value], i) => `<div class="${i === 5 ? "paid" : i === 4 ? "total-gst" : ""}"><dt>${label}</dt><dd>₹${amount(Number(value))}</dd></div>`).join("");
   return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><title>${e(inv.number)}</title>
   <style>
-    @page{size:100mm 180mm;margin:5mm}
+    @page{size:4in 6in;margin:5mm}
     body{font:9pt/1.25 Arial,sans-serif;margin:0;color:#111;font-variant-numeric:tabular-nums}
     @media screen{body{max-width:90mm;margin:5mm auto;padding:0 5mm}}
     header{padding-bottom:2mm;border-bottom:1px solid #222}h1,h2{margin:0}h1{font-size:15pt}h2{font-size:10pt}

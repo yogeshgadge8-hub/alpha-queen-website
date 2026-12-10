@@ -11,7 +11,7 @@ type Label = { awb?: string; file?: File };
 type BatchRow = { order: PrintOrder; awb: string };
 const money = (value: number) => `₹${value.toFixed(2)}`;
 const styles = `
-  @page { size: 100mm 180mm; margin: 5mm; }
+  @page { size: 4in 6in; margin: 5mm; }
   * { box-sizing: border-box; }
   body { margin:0; font:9.5pt/1.3 Arial,sans-serif; color:#000; background:white; }
   section { overflow-wrap:anywhere; }
@@ -19,13 +19,13 @@ const styles = `
   h1 { margin:0; font-size:16pt; }
   h2 { margin:0; font-size:13pt; }
   p { margin:2mm 0; }
-  .reference { border-block:1pt solid; padding:3mm 0; margin:4mm 0; }
+  .reference { border-block:1pt solid; padding:1.5mm 0; margin:2mm 0; }
   .receipt-header { display:flex; justify-content:space-between; align-items:baseline; gap:3mm; }
   .document-type { font-size:10pt; text-align:right; }
   .disclaimer { font-size:8pt; }
-  .address { margin:0 0 4mm; }
+  .address { margin:0 0 2.5mm; }
   table { width:100%; border-collapse:collapse; table-layout:fixed; }
-  th, td { padding:2mm 1mm; border-bottom:1px solid #aaa; text-align:left; vertical-align:top; }
+  th, td { padding:1.2mm 1mm; border-bottom:1px solid #aaa; text-align:left; vertical-align:top; }
   th:not(:first-child), td:not(:first-child) { text-align:right; white-space:nowrap; font-size:8pt; }
   thead { display:table-header-group; }
   tr, .reference, .totals { break-inside:avoid; }
@@ -35,7 +35,7 @@ const styles = `
 
 function printThermalReceipt(contents: HTMLDivElement, title: string) {
   const frame = document.createElement("iframe");
-  frame.title = "100 × 180 mm thermal receipt print preview";
+  frame.title = "4 × 6 inch thermal receipt print preview";
   frame.style.cssText = "position:fixed;width:0;height:0;border:0;";
   document.body.append(frame);
   const target = frame.contentWindow;
@@ -79,12 +79,12 @@ export function PrintOrderReceipt({ order }: { order: PrintOrder }) {
     <button type="button" onClick={() => {
       if (!contents.current) return;
       setError("");
-      try { printThermalReceipt(contents.current, `${order.id}-receipt-100x180`); }
+      try { printThermalReceipt(contents.current, `${order.id}-receipt-4x6`); }
       catch (caught) { setError(caught instanceof Error ? caught.message : "Could not print."); }
-    }}>Print receipt (10 × 18 cm)</button>
+    }}>Print receipt (4 × 6 in)</button>
     <form action="/api/admin/gst-invoice" method="post" target="_blank" style={{ display: "inline" }}>
       <input type="hidden" name="orderId" value={order.id} />
-      <button type="submit" name="mode" value="preview">Preview GST breakdown (10 × 18 cm)</button>
+      <button type="submit" name="mode" value="preview">Preview GST breakdown (4 × 6 in)</button>
     </form>
     {error && <span role="alert">{error}</span>}
     <div ref={contents} hidden><Receipt order={order} /></div>
@@ -154,7 +154,7 @@ export function ParcelPrint({ orders }: { orders: PrintOrder[] }) {
   function print() {
     if (!batch || !contents.current) return;
     setError("");
-    try { printThermalReceipt(contents.current, `${batch.name}-receipts-100x180`); }
+    try { printThermalReceipt(contents.current, `${batch.name}-receipts-4x6`); }
     catch (caught) { setError(caught instanceof Error ? caught.message : "Could not print."); }
   }
 
@@ -182,7 +182,7 @@ export function ParcelPrint({ orders }: { orders: PrintOrder[] }) {
       <p><strong>Same print order for both printers.</strong> Match each label to the AWB on the receipt, not the customer name.</p>
       <ol>{batch.rows.map(({ order, awb }) => <li key={order.id}>{order.id} · AWB {awb}</li>)}</ol>
       <button type="button" className="primary" onClick={download}>Download AWB labels (4×6)</button>{" "}
-      <button type="button" className="primary" onClick={print}>Print / save receipts (10 × 18 cm)</button>{" "}
+      <button type="button" className="primary" onClick={print}>Print / save receipts (4 × 6 in)</button>{" "}
       <button type="button" onClick={() => { setBatch(undefined); setError(""); }}>Edit batch</button>
     </>}
     {error && <p role="alert">{error}</p>}

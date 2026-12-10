@@ -65,6 +65,7 @@ assert.equal(snapshots.size, 0);
 const first = await print(order.id);
 assert.equal(first.status, 200);
 const html = await first.text();
+assert.match(html, /@page\{size:4in 6in/);
 assert.match(html, /HSN 33049190/);
 assert.match(html, /<b>Vitamin C Face Wash<\/b>/);
 assert.doesNotMatch(html, /Long listing description/);
