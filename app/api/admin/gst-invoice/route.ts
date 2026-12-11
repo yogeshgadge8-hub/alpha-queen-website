@@ -65,6 +65,7 @@ function render(inv: Invoice, preview = false, details = inv.comboDetails ?? [])
     @page{size:4in 6in;margin:5mm}
     body{font:9pt/1.25 Arial,sans-serif;margin:0;color:#111;font-variant-numeric:tabular-nums}
     @media screen{body{max-width:90mm;margin:5mm auto;padding:0 5mm}}
+    .gst-invoice{border:1px solid #222;padding:2.5mm;box-decoration-break:clone;-webkit-box-decoration-break:clone}
     header{padding-bottom:2mm;border-bottom:1px solid #222}h1,h2{margin:0}h1{font-size:15pt}h2{font-size:10pt}
     p{margin:2.5mm 0;overflow-wrap:anywhere}
     table{width:100%;border-collapse:collapse;table-layout:fixed}
@@ -76,6 +77,7 @@ function render(inv: Invoice, preview = false, details = inv.comboDetails ?? [])
     .totals div{display:grid;grid-template-columns:1fr auto;gap:2mm;padding:.5mm .7mm}
     dd{margin:0;text-align:right;white-space:nowrap}.total-gst,.paid{font-weight:bold}
     .totals .paid{border-top:1px solid #222;margin-top:.7mm;padding-top:1mm}
+    .invoice-thanks{border-top:1px solid #aaa;margin:2mm 0 0;padding-top:1.5mm;text-align:center;font-weight:bold;break-inside:avoid}
     @media print{button{display:none}}
   </style>
   <main class="gst-invoice"><header><h1>${e(inv.seller)}</h1><h2>${preview ? "GST breakdown preview" : "Tax Invoice"}</h2></header>
@@ -86,7 +88,7 @@ function render(inv: Invoice, preview = false, details = inv.comboDetails ?? [])
   <table><colgroup><col style="width:41%"><col style="width:9%"><col style="width:17%"><col style="width:16%"><col style="width:17%"></colgroup><thead><tr><th>Product</th><th>Qty</th><th>Taxable</th><th>GST</th><th>Total</th></tr></thead><tbody>${rows}</tbody></table>
   ${preview && details.some(Boolean) ? "<p>Combo split uses current standalone prices for reference only; it does not determine supply classification.</p>" : ""}
   <dl class="totals">${details.some(Boolean) ? `<div><dt>Before combo discount</dt><dd>₹${amount(t.gross + discount)}</dd></div><div><dt>Combo discount</dt><dd>−₹${amount(discount)}</dd></div>` : ""}${totals}</dl>
-  ${preview ? "" : "<p>Reverse charge: No</p>"}</main><button onclick="window.print()">${preview ? "Print preview" : "Print invoice"}</button></html>`,
+  ${preview ? "" : '<p>Reverse charge: No</p><footer class="invoice-thanks">Thank you for shopping with Alpha Queen!</footer>'}</main><button onclick="window.print()">${preview ? "Print preview" : "Print invoice"}</button></html>`,
   { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
 }
 
