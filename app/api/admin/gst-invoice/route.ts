@@ -12,6 +12,23 @@ type Invoice = ReturnType<typeof calculateGstInvoice> & {
 const escape = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, (ch) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!);
 const amount = (paise: number) => (paise / 100).toFixed(2);
+// Fit each invoice independently, including when printing a batch or using Cmd+P.
+const invoicePrintFit = `<script>
+  function fitInvoices() {
+    document.documentElement.classList.add('invoice-measure');
+    try {
+      for (const invoice of document.querySelectorAll('.gst-invoice')) {
+        const height = invoice.getBoundingClientRect().height;
+        const available = (6 * 25.4 - 10 - 2) * 96 / 25.4;
+        invoice.style.setProperty('--invoice-print-scale', String(Math.min(1, available / Math.max(1, height))));
+      }
+    } finally {
+      document.documentElement.classList.remove('invoice-measure');
+    }
+  }
+  window.addEventListener('beforeprint', fitInvoices);
+  fitInvoices();
+</script>`;
 const shortNames: Readonly<Record<string, string | undefined>> = {
   "2": "Vitamin C Face Wash",
   "3": "Herbal Premium Hair Oil 110 ml",
@@ -78,9 +95,16 @@ function render(inv: Invoice, preview = false, details = inv.comboDetails ?? [])
     dd{margin:0;text-align:right;white-space:nowrap}.total-gst,.paid{font-weight:bold}
     .totals .paid{border-top:1px solid #222;margin-top:.7mm;padding-top:1mm}
     .invoice-thanks{border-top:1px solid #aaa;margin:2mm 0 0;padding-top:1.5mm;text-align:center;font-weight:bold;break-inside:avoid}
-    @media print{button{display:none}}
+    .invoice-measure .gst-invoice{transform:none!important}
+    .invoice-measure .gst-invoice,.gst-invoice{box-sizing:border-box}
+    .invoice-measure .gst-invoice{width:calc(4in - 10mm)}
+    @media print{
+      button{display:none}
+      .invoice-sheet{position:relative;height:calc(6in - 12mm);break-inside:avoid;overflow:hidden}
+      .gst-invoice{position:absolute;top:0;left:0;width:calc(4in - 10mm);transform:scale(var(--invoice-print-scale,1));transform-origin:top left}
+    }
   </style>
-  <main class="gst-invoice"><header><h1>${e(inv.seller)}</h1><h2>${preview ? "GST breakdown preview" : "Tax Invoice"}</h2></header>
+  <div class="invoice-sheet"><main class="gst-invoice"><header><h1>${e(inv.seller)}</h1><h2>${preview ? "GST breakdown preview" : "Tax Invoice"}</h2></header>
   ${preview ? "<p><b>Preview only — not a GST tax invoice.</b> Uses configured sales codes where available and supplier reference codes otherwise. No invoice number was issued.</p>" : ""}
   <p><b>Sold by</b><br>${e(inv.sellerAddress)}<br>GSTIN: ${e(inv.gstin)}</p>
   <p><b>Invoice:</b> ${e(inv.number)} · ${e(inv.date)}<br>Order: ${e(inv.orderId)}</p>
@@ -88,7 +112,7 @@ function render(inv: Invoice, preview = false, details = inv.comboDetails ?? [])
   <table><colgroup><col style="width:41%"><col style="width:9%"><col style="width:17%"><col style="width:16%"><col style="width:17%"></colgroup><thead><tr><th>Product</th><th>Qty</th><th>Taxable</th><th>GST</th><th>Total</th></tr></thead><tbody>${rows}</tbody></table>
   ${preview && details.some(Boolean) ? "<p>Combo split uses current standalone prices for reference only; it does not determine supply classification.</p>" : ""}
   <dl class="totals">${details.some(Boolean) ? `<div><dt>Before combo discount</dt><dd>₹${amount(t.gross + discount)}</dd></div><div><dt>Combo discount</dt><dd>−₹${amount(discount)}</dd></div>` : ""}${totals}</dl>
-  ${preview ? "" : '<p>Reverse charge: No</p><footer class="invoice-thanks">Thank you for shopping with Alpha Queen!</footer>'}</main><button onclick="window.print()">${preview ? "Print preview" : "Print invoice"}</button></html>`,
+  ${preview ? "" : '<p>Reverse charge: No</p><footer class="invoice-thanks">Thank you for shopping with Alpha Queen!</footer>'}</main></div><button onclick="window.print()">${preview ? "Print preview" : "Print invoice"}</button>${invoicePrintFit}</html>`,
   { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
 }
 
@@ -145,16 +169,16 @@ async function issueBatch(requested: string[]) {
         continue;
       }
       styles ||= html.match(/<style>[\s\S]*?<\/style>/)?.[0] ?? "";
-      documents.push(document);
+      documents.push(`<div class="invoice-sheet">${document}</div>`);
     } catch {
       errors.push(`<li>${escape(id)}: Could not prepare this invoice. Retry individually.</li>`);
     }
   }
   return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><title>GST invoice batch</title>${styles}
-    <style>.gst-invoice + .gst-invoice{break-before:page}.batch-controls{margin:0 0 4mm}@media print{.batch-controls{display:none}}</style>
+    <style>.batch-controls{margin:0 0 4mm}@media print{.batch-controls{display:none}.invoice-sheet + .invoice-sheet{break-before:page}}</style>
     <div class="batch-controls"><h1>GST invoice batch</h1><p>${documents.length} ready · ${errors.length} skipped</p>
     ${errors.length ? `<ul>${errors.join("")}</ul>` : ""}${documents.length ? '<button onclick="window.print()">Print all invoices (4 × 6 in)</button>' : ""}</div>
-    ${documents.join("")}</html>`, { status: documents.length ? 200 : 409,
+    ${documents.join("")}${invoicePrintFit}</html>`, { status: documents.length ? 200 : 409,
     headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
 }
 
