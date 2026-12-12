@@ -52,6 +52,7 @@ function HeroCover({ products, catalog, cover }: { products: Product[]; catalog:
   const [paused, setPaused] = useState(false);
   const [hovering, setHovering] = useState(false);
   const [photoFocused, setPhotoFocused] = useState(false);
+  const [playingVideo, setPlayingVideo] = useState<number | null>(null);
   const photos = products.flatMap((product) => (catalog.find((row) => row.productId === product.id)?.media ?? [])
     .filter((photo) => photo.type === "image").map((photo) => ({ ...photo, product })));
   const mainPhotos = products.flatMap((product) => {
@@ -61,30 +62,43 @@ function HeroCover({ products, catalog, cover }: { products: Product[]; catalog:
   const selected = cover?.map((id) => photos.find((photo) => photo.id === id)) ??
     [2, 8, 10].map((id) => mainPhotos.find((photo) => photo.product.id === id));
   const seen = new Set<number>();
-  const slides = [...selected, ...mainPhotos].filter((photo): photo is typeof mainPhotos[number] => {
+  const photoSlides = [...selected, ...mainPhotos].filter((photo): photo is typeof mainPhotos[number] => {
     if (!photo || seen.has(photo.product.id)) return false;
     seen.add(photo.product.id);
     return true;
   });
+  const videoSlides = products.flatMap((product) => {
+    const poster = mainPhotos.find((photo) => photo.product.id === product.id)?.url;
+    const state = catalog.find((row) => row.productId === product.id);
+    return (state ? productPageMedia(state).media : []).filter((media) => media.type === "video")
+      .map((media) => ({ ...media, product, poster }));
+  });
+  const slides = [...photoSlides.slice(0, 2), ...videoSlides, ...photoSlides.slice(2)];
   const count = slides.length;
   const visible = Math.min(count, cover?.filter((id) => id != null).length === 1 ? 1 : 3);
   const rotating = count > visible;
   const current = slide % Math.max(count, 1);
   useEffect(() => {
-    if (!rotating || paused || hovering || photoFocused || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!rotating || paused || hovering || photoFocused || playingVideo !== null || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const timer = window.setTimeout(() => setSlide((index) => (index + 1) % count), 4200);
     return () => window.clearTimeout(timer);
-  }, [count, rotating, slide, paused, hovering, photoFocused]);
+  }, [count, rotating, slide, paused, hovering, photoFocused, playingVideo]);
   if (!count) return null;
   const active = Array.from({ length: visible }, (_, offset) => slides[(current + offset) % count]);
-  const move = (offset: number) => setSlide((index) => (index + count + offset) % count);
+  const move = (offset: number) => { setPlayingVideo(null); setSlide((index) => (index + count + offset) % count); };
   return <section className="hero-cover" aria-label="Alpha Queen collection cover">
     <div className="hero-cover-photos" data-photos={active.length} onMouseEnter={() => setHovering(true)} onMouseLeave={() => setHovering(false)}>
-      {active.map((photo) => <a key={photo.product.id} href={productPath(photo.product)} aria-label={photo.product.name}
+      {active.map((photo) => "poster" in photo ? <div className="hero-video-tile" key={`video-${photo.id}`}>
+        {playingVideo === photo.id ? <video src={photo.url} controls autoPlay playsInline preload="none" aria-label={photo.product.name} onEnded={() => setPlayingVideo(null)} /> :
+          <button type="button" aria-label={`Play video: ${photo.product.name}`} onFocus={() => setPhotoFocused(true)} onBlur={() => setPhotoFocused(false)} onClick={() => { setPhotoFocused(false); setPlayingVideo(photo.id); }}>
+            {photo.poster && <img src={photo.poster} alt="" decoding="async" />}<span>▶ Watch video</span>
+          </button>}
+      </div> : <a key={photo.product.id} href={productPath(photo.product)} aria-label={photo.product.name}
         onFocus={() => setPhotoFocused(true)} onBlur={() => setPhotoFocused(false)}>
         <img src={photo.url} alt={photo.product.name} decoding="async" />
       </a>)}
     </div>
+    <style>{`.hero-cover-photos .hero-video-tile{position:relative;flex:1;min-width:0;aspect-ratio:1;max-height:410px;border-radius:clamp(8px,2vw,26px);overflow:hidden;background:#f7f5ee;box-shadow:0 12px 32px #233a2924}.hero-cover-photos .hero-video-tile:first-child{flex:1.22}.hero-cover-photos .hero-video-tile:nth-child(even){transform:translateY(15px)}.hero-cover-photos .hero-video-tile button,.hero-cover-photos .hero-video-tile video{display:block;width:100%;height:100%;padding:0;border:0;background:transparent;object-fit:contain}.hero-video-tile button{cursor:pointer}.hero-video-tile button:focus-visible{outline:3px solid #236b4d;outline-offset:-4px}.hero-video-tile span{position:absolute;bottom:8%;left:50%;transform:translateX(-50%);white-space:nowrap;border-radius:99px;background:#195b43;color:white;padding:.4em .7em;font-size:clamp(9px,1.25vw,14px)}@media(max-width:900px){.hero-cover-photos .hero-video-tile{max-height:300px}}`}</style>
     {rotating && <div className="hero-cover-controls" role="group" aria-label="Homepage product photos">
       <button type="button" aria-label="Previous homepage product" onClick={() => move(-1)}>‹</button>
       <button type="button" aria-label={paused ? "Resume homepage photos" : "Pause homepage photos"} aria-pressed={paused} onClick={() => setPaused((value) => !value)}>{paused ? "▶" : "Ⅱ"}</button>
