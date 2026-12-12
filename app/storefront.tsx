@@ -178,6 +178,13 @@ function PromiseGallery({ products, catalog }: { products: Product[]; catalog: C
   </div>;
 }
 
+const hairCareVideo = "/videos/hair-care-combo-1080x1920.mp4";
+function productPageMedia(state: CatalogState): CatalogState {
+  if (state.productId !== 15) return state;
+  return { ...state, media: state.media.filter((media) => media.id !== 70)
+    .map((media) => media.id === 71 && media.type === "video" ? { ...media, url: hairCareVideo } : media) };
+}
+
 export default function Storefront({ detail }: { detail?: { product: Product; inventory?: CatalogState } }) {
   const languagePreview = customerLanguageEnabled;
   const [locale, setLocale] = useState<CustomerLocale>("en");
@@ -223,7 +230,7 @@ export default function Storefront({ detail }: { detail?: { product: Product; in
   const [cartOpen, setCartOpen] = useState(false);
   const [wishlistOpen, setWishlistOpen] = useState(false);
   const [toast, setToast] = useState("");
-  const [catalogState, setCatalogState] = useState<CatalogState[]>(() => detail?.inventory ? [detail.inventory] : []);
+  const [catalogState, setCatalogState] = useState<CatalogState[]>(() => detail?.inventory ? [productPageMedia(detail.inventory)] : []);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState("");
   const [cover, setCover] = useState<(number | null)[] | null>(null);
@@ -243,7 +250,7 @@ export default function Storefront({ detail }: { detail?: { product: Product; in
       const data = await response.json() as { products?: Product[]; catalog?: CatalogState[]; cover?: (number | null)[] | null; error?: string };
       if (!response.ok || !Array.isArray(data.products) || !Array.isArray(data.catalog)) throw new Error(data.error ?? "Inventory response is incomplete");
       setStoreProducts(data.products);
-      setCatalogState(data.catalog);
+      setCatalogState(detail ? data.catalog.map(productPageMedia) : data.catalog);
       setCover(data.cover ?? null);
       setCatalogError("");
       if (!openedSharedProduct.current && !detail) {

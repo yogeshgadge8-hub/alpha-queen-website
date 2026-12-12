@@ -60,5 +60,5 @@ export default async function ProductSharePage({ params }: Props) {
     offers: { "@type": "Offer", url, priceCurrency: "INR", price: product.price,
       availability: inventory.stock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock" },
   } : null;
-  return <>{structuredData && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }} />}<Storefront detail={{ product, inventory }} /></>;
+  return <>{structuredData && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }} />}{product.id === 15 && <style>{`.product-media-column video[src="/videos/hair-care-combo-1080x1920.mp4"]{width:min(100%,360px);height:auto;max-height:none;aspect-ratio:9/16;margin:1rem auto 0;background:transparent;object-fit:contain}`}</style>}<Storefront detail={{ product, inventory }} /></>;
 }
