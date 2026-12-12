@@ -73,7 +73,7 @@ function HeroCover({ products, catalog, cover }: { products: Product[]; catalog:
     return (state ? productPageMedia(state).media : []).filter((media) => media.type === "video")
       .map((media) => ({ ...media, product, poster }));
   });
-  const slides = [...photoSlides.slice(0, 2), ...videoSlides, ...photoSlides.slice(2)];
+  const slides: (typeof photoSlides[number] & { poster?: string })[] = [...photoSlides.slice(0, 2), ...videoSlides, ...photoSlides.slice(2)];
   const count = slides.length;
   const visible = Math.min(count, cover?.filter((id) => id != null).length === 1 ? 1 : 3);
   const rotating = count > visible;
