@@ -22,6 +22,7 @@ registerHooks({ resolve(specifier, context, next) {
   if (specifier === "@/db/mysql") return { url: "data:text/javascript,export const database=()=>globalThis.gstSampleDb;export const ensureSchema=async()=>{}", shortCircuit: true };
   if (specifier === "@/lib/gst-invoice-calculation") return next(new URL("../lib/gst-invoice-calculation.ts", import.meta.url).href, context);
   if (specifier === "@/lib/combo-invoice-preview") return next(new URL("../lib/combo-invoice-preview.ts", import.meta.url).href, context);
+  if (specifier === "@/lib/sales-report") return next(new URL("../lib/sales-report.ts", import.meta.url).href, context);
   return next(specifier, context);
 } });
 const { POST } = await import("../app/api/admin/gst-invoice/route.ts");

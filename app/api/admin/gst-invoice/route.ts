@@ -3,6 +3,7 @@ import { currentAdmin } from "@/db/admin-auth";
 import { database, ensureSchema } from "@/db/mysql";
 import { calculateGstInvoice, quotationGst, enabledSaleTax, canIssueGstInvoice, comboMembers } from "@/lib/gst-invoice-calculation";
 import { allocateComboPreview } from "@/lib/combo-invoice-preview";
+import { salesDay } from "@/lib/sales-report";
 
 type Invoice = ReturnType<typeof calculateGstInvoice> & {
   number: string; date: string; orderId: string; customer: string; address: string;
@@ -147,6 +148,49 @@ function render(inv: Invoice, preview = false, details = inv.comboDetails ?? [])
   <dl class="totals">${discount > 0 ? `<div><dt>Before discount</dt><dd>₹${amount(t.gross + discount)}</dd></div><div><dt>Discount</dt><dd>−₹${amount(discount)}</dd></div>` : ""}${totals}</dl>
   ${preview ? "" : '<p>Reverse charge: No</p>'}<footer class="invoice-thanks">Thank you for shopping with Alpha Queen!<span class="invoice-feedback">Please share your valuable feedback on <a href="https://alphaqueenofficial.com/">alphaqueenofficial.com</a> or on <a href="https://www.amazon.in/">Amazon.in</a> if you purchased there.</span></footer></main></div><button onclick="window.print()">${preview ? "Print preview" : "Print invoice"}</button>${invoicePrintFit}</html>`,
   { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+}
+
+export async function GET(request: Request) {
+  const headers = { "Cache-Control": "private, no-store", "Content-Type": "text/html; charset=utf-8" };
+  if (!(await currentAdmin())) return new Response("Admin access required.", { status: 403, headers });
+  const month = new URL(request.url).searchParams.get("month") ?? "";
+  if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month) || month > salesDay().slice(0,7)) {
+    return new Response("Choose a valid invoice month.", { status: 400, headers });
+  }
+  try {
+    await ensureSchema();
+    const db = database();
+    await db.query(`CREATE TABLE IF NOT EXISTS gst_invoices (
+      order_id VARCHAR(40) PRIMARY KEY, invoice_number VARCHAR(16) NOT NULL UNIQUE, snapshot LONGTEXT NOT NULL
+    ) ENGINE=InnoDB`);
+    const [rows] = await db.query<RowDataPacket[]>(`SELECT i.invoice_number,i.order_id,i.snapshot,o.status
+      FROM gst_invoices i LEFT JOIN orders o ON o.id=i.order_id
+      WHERE LEFT(JSON_UNQUOTE(JSON_EXTRACT(i.snapshot,'$.date')),7)=? ORDER BY i.invoice_number`,[month]);
+    const sheets: string[] = [];
+    let styles = "";
+    for (const row of rows) {
+      const snapshot = JSON.parse(row.snapshot) as Invoice;
+      if (snapshot.number !== row.invoice_number || snapshot.orderId !== row.order_id || !snapshot.date.startsWith(month+"-")) {
+        throw new Error("Invoice snapshot mismatch");
+      }
+      const html = await render(snapshot).text();
+      const main = html.match(/<main class="gst-invoice">[\s\S]*?<\/main>/)?.[0];
+      if (!main) throw new Error("Could not render archived invoice");
+      styles ||= html.match(/<style>[\s\S]*?<\/style>/)?.[0] ?? "";
+      const copy = row.status === "cancelled"
+        ? main.replace("<h2>Tax Invoice</h2>", "<h2>CANCELLED - Archive copy</h2>")
+        : main;
+      sheets.push(`<div class="invoice-sheet">${copy}</div>`);
+    }
+    return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title>Alpha Queen GST Invoices ${month}</title>${styles}
+      <style>.batch-controls{margin:16px auto;text-align:center}@media print{.batch-controls{display:none}.invoice-sheet + .invoice-sheet{break-before:page}}</style>
+      <div class="batch-controls"><h1>GST invoice copies · ${month}</h1>
+      <p>${sheets.length ? `${sheets.length} issued records · Cancelled copies marked · No new invoices issued` : "No issued invoices for this month."}</p>
+      ${sheets.length ? '<button onclick="window.print()">Print / Save as PDF</button>' : ""}</div>
+      ${sheets.join("")}${invoicePrintFit}</html>`, { headers });
+  } catch {
+    return new Response("Could not prepare the monthly invoice bundle. No invoices were issued or changed.", { status:500,headers });
+  }
 }
 
 export async function POST(request: Request) {

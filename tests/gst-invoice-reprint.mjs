@@ -12,7 +12,12 @@ const order = {
   items_json: JSON.stringify([{ id: "3", name: "Alpha Queen Hair Oil | Long listing description", qty: 1, price: 499 }]),
 };
 globalThis.invoiceTestDb = {
-  query: async (sql, args) => sql.includes("FROM store_products")
+  query: async (sql, args) => sql.includes("FROM gst_invoices i LEFT JOIN")
+    ? [[...snapshots.entries()].flatMap(([order_id, snapshot], index) => {
+      const inv = JSON.parse(snapshot);
+      return inv.date.startsWith(args[0]) ? [{order_id, snapshot, invoice_number:inv.number,status:index===0?"cancelled":"confirmed"}] : [];
+    })]
+    : sql.includes("FROM store_products")
     ? [[{ id: 3, name: "Hair Oil", price: 499, old_price: 549 }, { id: 11, name: "Shampoo", price: 499 },
       { id: 2, name: "Face Wash", price: 299 }, { id: 7, name: "Moisturizing Lotion", price: 349 },
       { id: 8, name: "Skin Up Serum", price: 599 }, { id: 9, name: "De Pigment Serum", price: 599 },
@@ -39,6 +44,7 @@ registerHooks({ resolve(specifier, context, next) {
   if (specifier === "@/db/mysql") return { url: "data:text/javascript,export const database=()=>globalThis.invoiceTestDb;export const ensureSchema=async()=>{}", shortCircuit: true };
   if (specifier === "@/lib/gst-invoice-calculation") return next(new URL("../lib/gst-invoice-calculation.ts", import.meta.url).href, context);
   if (specifier === "@/lib/combo-invoice-preview") return next(new URL("../lib/combo-invoice-preview.ts", import.meta.url).href, context);
+  if (specifier === "@/lib/sales-report") return next(new URL("../lib/sales-report.ts", import.meta.url).href, context);
   return next(specifier, context);
 } });
 const socketPath = process.env.INVOICE_TEST_MYSQL_SOCKET;
@@ -61,7 +67,7 @@ Object.assign(process.env, {
   GST_INVOICE_SELLER: "Test Seller", GST_INVOICE_ADDRESS: "Test address",
   GST_INVOICE_GSTIN: "27AAAAAAAAAAAAA",
 });
-const { POST } = await import("../app/api/admin/gst-invoice/route.ts");
+const { GET, POST } = await import("../app/api/admin/gst-invoice/route.ts");
 const print = (id, mode = "issue") => POST(new Request("https://example.test/api/admin/gst-invoice", {
   method: "POST", headers: { "sec-fetch-site": "same-origin" }, body: new URLSearchParams({ orderId: id, mode }),
 }));
@@ -144,6 +150,16 @@ if (!pool) {
   }
   assert.equal(await (await print(order.id)).text(), invoiceHtml);
   assert.equal(snapshots.size, 2);
+  const sequenceBeforeBundle = sequence;
+  const bundleMonth = JSON.parse(snapshots.get(order.id)).date.slice(0,7);
+  const bundle = await GET(new Request(`https://example.test/api/admin/gst-invoice?month=${bundleMonth}`));
+  assert.equal(bundle.status,200);
+  const bundleHtml = await bundle.text();
+  assert.equal((bundleHtml.match(/<main class="gst-invoice">/g) ?? []).length,2);
+  assert.match(bundleHtml,/CANCELLED - Archive copy/);
+  assert.match(bundleHtml,/Print \/ Save as PDF/);
+  assert.equal(sequence,sequenceBeforeBundle);
+  assert.equal(snapshots.size,2);
   for (const [sku, name] of [["13", "De Pigment Skincare Combo"], ["14", "Skin Up Skincare Combo"]]) {
     order.id = `AQ-COMBO-0000${sku}`;
     order.total = 1599;

@@ -12,7 +12,9 @@ export async function GET(request: Request) {
   if (!await currentAdmin()) return Response.json({error:"Admin login required"}, {status:401,headers});
   const query = new URL(request.url).searchParams;
   const month = query.get("month") ?? "";
-  const format = query.get("format");
+  const requestedFormat = query.get("format");
+  const inline = requestedFormat === "preview";
+  const format = inline ? "pdf" : requestedFormat;
   if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month) || month > salesDay().slice(0,7) || (format !== "csv" && format !== "pdf")) {
     return Response.json({error:"Choose a valid month and PDF or CSV."},{status:400,headers});
   }
@@ -47,7 +49,7 @@ export async function GET(request: Request) {
     rows.sort((a,b) => sections.indexOf(a.section)-sections.indexOf(b.section) || a.date.localeCompare(b.date) || a.number.localeCompare(b.number) || a.order.localeCompare(b.order));
     const data = format === "pdf" ? new Uint8Array(await registerPdf(month,rows)) : registerCsv(rows);
     return new Response(data, {headers:{...headers, "Content-Type":format === "pdf" ? "application/pdf" : "text/csv; charset=utf-8",
-      "Content-Disposition":`attachment; filename="alpha-queen-sales-register-${month}.${format}"`,
+      "Content-Disposition":`${inline ? "inline" : "attachment"}; filename="alpha-queen-sales-register-${month}.${format}"`,
       "X-Content-Type-Options":"nosniff"}});
   } catch (error) {
     console.error("Sales register export failed", error instanceof Error ? error.name : "Unknown error");
