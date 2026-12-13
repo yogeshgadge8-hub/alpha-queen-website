@@ -48,7 +48,7 @@ for (const [id, name, total, parts] of [...products, ...combos]) {
   let html = (await response.text())
     .replace("GST breakdown preview", "Sample bill — not for issue")
     .replace(/<p><b>Preview only.*?<\/p>/, `<p><b>SAMPLE ONLY — NOT A TAX INVOICE</b><br>${name}. Illustrative prices and supplier tax codes; no invoice number issued.${parts ? " Component amounts are allocated for display only. This does not establish the GST treatment of the bundle." : ""}</p>`)
-    .replace(/<p><b>Sold by<\/b>[\s\S]*?<\/p>/, "<p><b>Sold by:</b> Alpha Queen · sample seller details</p>");
+    .replace(/<p><b>Sold by:[^<]*<\/b>[\s\S]*?<\/p>/, "<p><b>Sold by: ALPHA QUEEN</b><br>Sample seller details</p>");
   if (parts) {
     let row = 0;
     html = html.replace(/<small>HSN \d+<\/small>/g, match => {

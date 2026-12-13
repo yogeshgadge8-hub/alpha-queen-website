@@ -20,7 +20,7 @@ const invoicePrintFit = `<script>
     try {
       for (const invoice of document.querySelectorAll('.gst-invoice')) {
         const height = invoice.getBoundingClientRect().height;
-        const available = (6 * 25.4 - 10 - 2) * 96 / 25.4;
+        const available = (6 * 25.4 - 7 - 8 - 2) * 96 / 25.4;
         invoice.style.setProperty('--invoice-print-scale', String(Math.min(1, available / Math.max(1, height))));
       }
     } finally {
@@ -85,7 +85,7 @@ function render(inv: Invoice, preview = false, details = inv.comboDetails ?? [])
     .map(([label, value], i) => `<div class="${i === 5 ? "paid" : i === 4 ? "total-gst" : ""}"><dt>${label}</dt><dd>₹${amount(Number(value))}</dd></div>`).join("");
   return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><title>${e(inv.number)}</title>
   <style>
-    @page{size:4in 6in;margin:5mm}
+    @page{size:4in 6in;margin:7mm 7mm 8mm}
     body{font:9pt/1.25 Arial,sans-serif;margin:0;color:#111;font-variant-numeric:tabular-nums}
     @media screen{body{max-width:90mm;margin:5mm auto;padding:0 5mm}}
     .gst-invoice{border:1px solid #222;padding:2.5mm;box-decoration-break:clone;-webkit-box-decoration-break:clone}
@@ -103,16 +103,16 @@ function render(inv: Invoice, preview = false, details = inv.comboDetails ?? [])
     .invoice-thanks{border-top:1px solid #aaa;margin:2mm 0 0;padding-top:1.5mm;text-align:center;font-weight:bold;break-inside:avoid}
     .invoice-measure .gst-invoice{transform:none!important}
     .invoice-measure .gst-invoice,.gst-invoice{box-sizing:border-box}
-    .invoice-measure .gst-invoice{width:calc(4in - 10mm)}
+    .invoice-measure .gst-invoice{width:calc(4in - 14mm)}
     @media print{
       button{display:none}
-      .invoice-sheet{position:relative;height:calc(6in - 12mm);break-inside:avoid;overflow:hidden}
-      .gst-invoice{position:absolute;top:0;left:50%;width:calc(4in - 10mm);transform:translateX(-50%) scale(var(--invoice-print-scale,1));transform-origin:top center}
+      .invoice-sheet{position:relative;height:calc(6in - 17mm);break-inside:avoid;overflow:hidden}
+      .gst-invoice{position:absolute;top:0;left:50%;width:calc(4in - 14mm);transform:translateX(-50%) scale(var(--invoice-print-scale,1));transform-origin:top center}
     }
   </style>
   <div class="invoice-sheet"><main class="gst-invoice"><header><h1>${e(inv.seller)}</h1><h2>${preview ? "GST breakdown preview" : "Tax Invoice"}</h2></header>
   ${preview ? "<p><b>Preview only — not a GST tax invoice.</b> Uses configured sales codes where available and supplier reference codes otherwise. No invoice number was issued.</p>" : ""}
-  <p><b>Sold by</b><br>${e(inv.sellerAddress)}<br>GSTIN: ${e(inv.gstin)}</p>
+  <p><b>Sold by: ${e(inv.seller)}</b><br>${e(inv.sellerAddress)}<br>GSTIN: ${e(inv.gstin)}</p>
   <p><b>Invoice:</b> ${e(inv.number)} · ${e(inv.date)}<br>Order: ${e(inv.orderId)}${inv.paymentReference ? `<br>Paid via Razorpay · Ref: ${e(inv.paymentReference)}` : ""}</p>
   <p><b>Bill to / Ship to</b><br>${e(inv.customer)}<br>${e(inv.address)}<br>Place of supply: ${e(inv.place)}</p>
   <table><colgroup><col style="width:41%"><col style="width:9%"><col style="width:17%"><col style="width:16%"><col style="width:17%"></colgroup><thead><tr><th>Product</th><th>Qty</th><th>Taxable</th><th>GST</th><th>Total</th></tr></thead><tbody>${rows}</tbody></table>
