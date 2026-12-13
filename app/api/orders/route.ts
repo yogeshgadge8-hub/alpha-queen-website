@@ -1,4 +1,5 @@
-import { cancelDirectSale, confirmOrderPayment, createOrder, deleteOrder, listOrders, storedCheckout, updateOrderStatus, validateOrder } from "@/db/orders";
+import { cancelDirectSale, completeDirectHandover, confirmOrderPayment, createOrder, deleteOrder, listOrders, storedCheckout, updateOrderStatus, validateOrder } from "@/db/orders";
+import { directPaymentPath } from "@/lib/direct-payment";
 import { currentAdmin } from "@/db/admin-auth";
 import { razorpayConfig, razorpayRequest, type RazorpayOrder } from "@/lib/razorpay";
 import { readCart } from "@/lib/whatsapp-cart";
@@ -15,7 +16,11 @@ async function adminOnly() {
 export async function GET() {
   const denied = await adminOnly();
   if (denied) return denied;
-  try { return Response.json({ orders: await listOrders() }); }
+  try { return Response.json({ orders: (await listOrders()).map(order => ({
+    ...order, paymentPath: order.source === "direct" && order.paymentStatus === "pending" &&
+      order.note?.startsWith("Payment: Razorpay.") && Date.now() - Date.parse(order.createdAt) <= 86400000
+      ? directPaymentPath(order.id) : undefined,
+  })) }, { headers: { "Cache-Control": "no-store" } }); }
   catch (error) { return Response.json({ error: error instanceof Error ? error.message : "Unable to load orders" }, { status: 500 }); }
 }
 
@@ -25,7 +30,16 @@ export async function POST(request: Request) {
     if (typeof body?.source === "string" && body.source.trim().toLowerCase() === "direct") {
       const denied = await adminOnly();
       if (denied) return denied;
-      return Response.json({ order: await createOrder(await validateOrder(body)) }, { status: 201 });
+      const input = await validateOrder(body);
+      const createPayment = input.paymentStatus === "pending";
+      if (createPayment && !razorpayConfig()) throw new Error("Razorpay is not configured.");
+      const order = await createOrder(input, createPayment ? async (id, total) => {
+        const gateway = await razorpayRequest<RazorpayOrder>("orders", { amount: total * 100, currency: "INR", receipt: id });
+        if (!/^order_[a-zA-Z0-9]+$/.test(gateway.id) ||
+          gateway.currency !== "INR" || gateway.amount !== total * 100) throw new Error("Unexpected Razorpay order.");
+        return gateway.id;
+      } : undefined);
+      return Response.json({ order, paymentPath: createPayment ? directPaymentPath(order.id) : undefined }, { status: 201 });
     }
     const config = razorpayConfig();
     const cart = readCart(body?.whatsappCart);
@@ -101,6 +115,7 @@ export async function PATCH(request: Request) {
     if (!body.id) throw new Error("Order id is required");
     if (body.action === "confirm-payment") await confirmOrderPayment(body.id);
     else if (body.action === "cancel-direct-sale") await cancelDirectSale(body.id);
+    else if (body.action === "complete-direct-handover") await completeDirectHandover(body.id);
     else {
       if (!body.status) throw new Error("Order status is required");
       await updateOrderStatus(body.id, body.status);

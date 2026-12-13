@@ -44,7 +44,7 @@ export async function validateOrder(value: unknown): Promise<OrderInput> {
     const price = Number(body.price);
     const method = clean(body.method);
     if (!Number.isInteger(qty) || qty < 1 || qty > 25 || !Number.isInteger(price) || price < 1 || price > 1000000) throw new Error("Enter a valid quantity and whole-rupee selling price.");
-    if (!["Cash", "UPI"].includes(method) || body.handedOver !== true) throw new Error("Confirm payment received and goods handed over.");
+    if (!["Cash", "UPI", "Razorpay"].includes(method) || (method !== "Razorpay" && body.handedOver !== true)) throw new Error("Confirm payment received and goods handed over.");
     const product = (await listProducts(false)).find((p) => String(p.id) === clean(body.productId));
     if (!product) throw new Error("Select an active catalog product.");
     const customerName = clean(body.customerName);
@@ -56,7 +56,7 @@ export async function validateOrder(value: unknown): Promise<OrderInput> {
         !addressLine1 || addressLine1.length > 255 || !city || city.length > 120 || !/^\d{6}$/.test(pincode)) throw new Error("Enter the customer's name and billing address; mobile is optional.");
     return { source, customerName, mobile, pincode, city, addressLine1, state: "Maharashtra",
       items: [{ id: String(product.id), name: product.name, qty, price, regularPrice: product.price }],
-      shipping: 0, paymentStatus: "paid", note: `Payment: ${method}. Hand delivery.${body.transactionValueConfirmed === true ? " Transaction value confirmed." : ""}` };
+      shipping: 0, paymentStatus: method === "Razorpay" ? "pending" : "paid", note: `Payment: ${method}. Hand delivery.${body.transactionValueConfirmed === true ? " Transaction value confirmed." : ""}` };
   }
   if (!("website instagram whatsapp".split(" ")).includes(source)) throw new Error("Select a valid order source");
   const mobile = clean(body.mobile).replace(/\D/g, "").slice(-10);
@@ -119,12 +119,12 @@ export async function createOrder(input: OrderInput, createGatewayOrder?: (id: s
   const shipping = input.shipping ?? 0;
   const total = subtotal + shipping;
   const createdAt = new Date();
-  const initialStatus = input.source === "direct" ? "delivered" : input.paymentStatus === "paid" ? "confirmed" : "new";
+  const initialStatus = input.paymentStatus !== "paid" ? "new" : input.source === "direct" ? "delivered" : "confirmed";
   const gatewayOrderId = await createGatewayOrder?.(id, total);
   const connection = await database().getConnection();
   try {
     await connection.beginTransaction();
-    if (input.source === "direct") {
+    if (input.source === "direct" && input.paymentStatus === "paid") {
       for (const item of combinedItems(input.items)) {
         const [result] = await connection.execute<ResultSetHeader>(
           "UPDATE inventory SET stock = stock - ?, updated_at = ? WHERE product_id = ? AND stock >= ?",
@@ -223,7 +223,7 @@ export async function confirmOrderPayment(id: string, payment?: { id: string; or
     }
     if (order.payment_status === "paid") { await connection.commit(); return { needsStockReview: order.status === "new" || order.status === "cancelled" }; }
     let needsStockReview = order.status === "cancelled";
-    if (order.source === "website" || gateway) {
+    if (order.source !== "direct" && (order.source === "website" || gateway)) {
       const items = combinedItems(JSON.parse(order.items_json) as OrderItem[]);
       for (const item of items) {
         const productId = Number(item.id);
@@ -265,6 +265,8 @@ export async function cancelDirectSale(id: string) {
     if (!order || order.source !== "direct") throw new Error("Direct sale not found.");
     if (order.status === "cancelled") { await c.commit(); return; }
     if (order.status !== "delivered" || order.payment_status !== "paid") throw new Error("This direct sale cannot be cancelled.");
+    const [gateway] = await c.query<RowDataPacket[]>("SELECT 1 FROM razorpay_orders WHERE order_id = ?", [id]);
+    if (gateway.length) throw new Error("This sale has a Razorpay payment. Use the payment refund process instead.");
     const [invoices] = await c.query<(RowDataPacket & { invoice_number: string })[]>("SELECT invoice_number FROM gst_invoices WHERE order_id = ?", [id]);
     // One merchant-authorized demo correction; other issued invoices remain protected.
     const invoice = invoices[0];
@@ -290,6 +292,26 @@ export async function cancelDirectSale(id: string) {
   } finally {
     c.release();
   }
+}
+
+export async function completeDirectHandover(id: string) {
+  await ensureSchema();
+  const c = await database().getConnection();
+  try {
+    await c.beginTransaction();
+    const [rows] = await c.query<OrderRow[]>("SELECT * FROM orders WHERE id = ? FOR UPDATE", [id]);
+    const order = rows[0];
+    if (!order || order.source !== "direct" || order.payment_status !== "paid") throw new Error("A paid direct sale is required.");
+    if (order.status === "delivered") { await c.commit(); return; }
+    if (order.status !== "confirmed") throw new Error("This order cannot be handed over.");
+    for (const item of combinedItems(JSON.parse(order.items_json) as OrderItem[])) {
+      const [result] = await c.execute<ResultSetHeader>("UPDATE inventory SET stock = stock - ?, updated_at = ? WHERE product_id = ? AND stock >= ?", [item.qty, new Date(), Number(item.id), item.qty]);
+      if (!result.affectedRows) throw new Error(`Insufficient stock for ${item.name}.`);
+    }
+    await c.execute("UPDATE orders SET status = 'delivered' WHERE id = ?", [id]);
+    await c.commit();
+  } catch (error) { await c.rollback(); throw error; }
+  finally { c.release(); }
 }
 
 export async function deleteOrder(id: string) {

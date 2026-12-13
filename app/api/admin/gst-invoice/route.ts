@@ -8,6 +8,7 @@ type Invoice = ReturnType<typeof calculateGstInvoice> & {
   number: string; date: string; orderId: string; customer: string; address: string;
   place: string; seller: string; gstin: string; sellerAddress: string;
   comboDetails?: (ComboDetail | null | undefined)[];
+  paymentReference?: string;
 };
 const escape = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, (ch) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!);
@@ -112,7 +113,7 @@ function render(inv: Invoice, preview = false, details = inv.comboDetails ?? [])
   <div class="invoice-sheet"><main class="gst-invoice"><header><h1>${e(inv.seller)}</h1><h2>${preview ? "GST breakdown preview" : "Tax Invoice"}</h2></header>
   ${preview ? "<p><b>Preview only — not a GST tax invoice.</b> Uses configured sales codes where available and supplier reference codes otherwise. No invoice number was issued.</p>" : ""}
   <p><b>Sold by</b><br>${e(inv.sellerAddress)}<br>GSTIN: ${e(inv.gstin)}</p>
-  <p><b>Invoice:</b> ${e(inv.number)} · ${e(inv.date)}<br>Order: ${e(inv.orderId)}</p>
+  <p><b>Invoice:</b> ${e(inv.number)} · ${e(inv.date)}<br>Order: ${e(inv.orderId)}${inv.paymentReference ? `<br>Paid via Razorpay · Ref: ${e(inv.paymentReference)}` : ""}</p>
   <p><b>Bill to / Ship to</b><br>${e(inv.customer)}<br>${e(inv.address)}<br>Place of supply: ${e(inv.place)}</p>
   <table><colgroup><col style="width:41%"><col style="width:9%"><col style="width:17%"><col style="width:16%"><col style="width:17%"></colgroup><thead><tr><th>Product</th><th>Qty</th><th>Taxable</th><th>GST</th><th>Total</th></tr></thead><tbody>${rows}</tbody></table>
   ${preview && details.some(Boolean) ? "<p>Combo split uses current standalone prices for reference only; it does not determine supply classification.</p>" : ""}
@@ -233,7 +234,10 @@ async function issueInvoice(id: string) {
     const fiscal = String(start).slice(-2) + String(start + 1).slice(-2);
     await c.execute("INSERT INTO gst_invoice_sequence (fiscal_year,last_number) VALUES (?,1) ON DUPLICATE KEY UPDATE last_number=last_number+1", [fiscal]);
     const [seq] = await c.query<RowDataPacket[]>("SELECT last_number FROM gst_invoice_sequence WHERE fiscal_year=?", [fiscal]);
+    const [directPayments] = o.source === "direct" ? await c.query<RowDataPacket[]>(
+      "SELECT payment_id FROM razorpay_orders WHERE order_id = ?", [id]) : [[]];
     const inv: Invoice = { ...tax, number: `AQ${fiscal}-${String(seq[0].last_number).padStart(8,"0")}`,
+      paymentReference: directPayments[0]?.payment_id ?? undefined,
       date, orderId:id, customer:o.customer_name, place:"Maharashtra (27)", seller, gstin, sellerAddress, comboDetails: itemized.details,
       address:[o.address_line1,o.address_line2,o.landmark,o.city,o.state,o.pincode].filter(Boolean).join(", ") };
     await c.execute("INSERT INTO gst_invoices (order_id,invoice_number,snapshot) VALUES (?,?,?)", [id, inv.number, JSON.stringify(inv)]);

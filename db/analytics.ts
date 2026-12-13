@@ -19,7 +19,7 @@ type SettingsRow = RowDataPacket & {
   gst_rate: number; packaging_per_order: number; courier_per_order: number; gateway_rate: number;
   gateway_gst_rate: number; ads_per_order: number; software_per_order: number; other_per_order: number;
 };
-type OrderRow = RowDataPacket & { id: string; source: string; total: number; payment_status: string; status: string; items_json: string; created_at: Date };
+type OrderRow = RowDataPacket & { id: string; source: string; total: number; payment_status: string; status: string; items_json: string; created_at: Date; gateway_paid: number };
 type ProductRow = RowDataPacket & { id: number; name: string; price: number; purchase_cost: number; stock: number; low_stock_threshold: number; active: number };
 
 const mapSettings = (row: SettingsRow): AnalyticsSettings => ({
@@ -61,7 +61,9 @@ export async function analyticsSnapshot(query = new URLSearchParams()) {
   await ensureSchema();
   const [settings, orderResult, productResult] = await Promise.all([
     readSettings(),
-    database().query<OrderRow[]>("SELECT id, source, total, payment_status, status, items_json, created_at FROM orders ORDER BY created_at DESC"),
+    database().query<OrderRow[]>(`SELECT o.id,o.source,o.total,o.payment_status,o.status,o.items_json,o.created_at,
+      EXISTS(SELECT 1 FROM razorpay_orders r WHERE r.order_id=o.id AND r.payment_id IS NOT NULL) AS gateway_paid
+      FROM orders o ORDER BY o.created_at DESC`),
     database().query<ProductRow[]>(`SELECT p.id, p.name, p.price, p.purchase_cost, COALESCE(i.stock,0) AS stock,
       COALESCE(i.low_stock_threshold,5) AS low_stock_threshold, p.active FROM store_products p LEFT JOIN inventory i ON i.product_id=p.id ORDER BY p.id`),
   ]);
@@ -89,7 +91,7 @@ export async function analyticsSnapshot(query = new URLSearchParams()) {
     }))) : total - total / (1 + settings.gstRate / 100);
     const revenueBeforeGst = total - gst;
     const direct = order.source === "direct";
-    const gateway = direct ? 0 : total * settings.gatewayRate / 100 * (1 + settings.gatewayGstRate / 100);
+    const gateway = direct && !Number(order.gateway_paid) ? 0 : total * settings.gatewayRate / 100 * (1 + settings.gatewayGstRate / 100);
     const packaging = direct ? 0 : settings.packagingPerOrder;
     const courier = direct ? 0 : settings.courierPerOrder;
     const fixed = packaging + courier + settings.adsPerOrder + settings.softwarePerOrder + settings.otherPerOrder;
