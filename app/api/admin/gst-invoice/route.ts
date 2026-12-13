@@ -20,7 +20,7 @@ const invoicePrintFit = `<script>
     try {
       for (const invoice of document.querySelectorAll('.gst-invoice')) {
         const height = invoice.getBoundingClientRect().height;
-        const available = (6 * 25.4 - 7 - 8 - 2) * 96 / 25.4;
+        const available = (6 * 25.4 - 5 - 6 - 2) * 96 / 25.4;
         invoice.style.setProperty('--invoice-print-scale', String(Math.min(1, available / Math.max(1, height))));
       }
     } finally {
@@ -77,7 +77,9 @@ function render(inv: Invoice, preview = false, details = inv.comboDetails ?? [])
   const e = escape, t = inv.totals;
   const rows = inv.lines.map((l, i) => {
     const d = details[i];
-    return `<tr><td><b>${e(shortNames[l.id] ?? l.name)}</b><small>HSN ${e(l.hsn)}</small>${d ? `<small>${e(d.name)} · Per unit: ${d.mrpUnit ? `MRP ₹${amount(d.mrpUnit)} · ` : ""}Selling ₹${amount(d.regularUnit)} · Discount ₹${amount(d.discountUnit)} · Final ₹${amount(d.regularUnit - d.discountUnit)}</small>` : ""}</td><td>${l.qty}</td><td>${amount(l.taxable)}</td><td>${d ? `${l.rate}%` : `${amount(l.cgst + l.sgst + l.igst)}<small>${l.rate}%</small>`}</td><td>${amount(l.gross)}</td></tr>`;
+    const priceLine = d ? `<tr class="price-detail"><td colspan="5"><small>Per unit: ${d.mrpUnit ? `MRP ₹${amount(d.mrpUnit)} · ` : ""}Selling ₹${amount(d.regularUnit)} · Discount ₹${amount(d.discountUnit)} · Final ₹${amount(d.regularUnit - d.discountUnit)}</small></td></tr>` : "";
+    const label = d && (i === 0 || details[i - 1]?.name !== d.name) && d.name !== "Direct sale" ? `<small>${e(d.name)}</small>` : "";
+    return `<tr><td><b>${e(shortNames[l.id] ?? l.name)}</b><small>HSN ${e(l.hsn)}</small>${label}</td><td>${l.qty}</td><td>${amount(l.taxable)}</td><td>${d ? `${l.rate}%` : `${amount(l.cgst + l.sgst + l.igst)}<small>${l.rate}%</small>`}</td><td>${amount(l.gross)}</td></tr>${priceLine}`;
   }).join("");
   const discount = details.reduce((sum, detail, i) => sum + (detail?.discountUnit ?? 0) * inv.lines[i].qty, 0);
   const totals = [["Taxable", t.taxable], ["CGST", t.cgst], ["SGST", t.sgst], ["IGST", t.igst],
@@ -85,29 +87,38 @@ function render(inv: Invoice, preview = false, details = inv.comboDetails ?? [])
     .map(([label, value], i) => `<div class="${i === 5 ? "paid" : i === 4 ? "total-gst" : ""}"><dt>${label}</dt><dd>₹${amount(Number(value))}</dd></div>`).join("");
   return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><title>${e(inv.number)}</title>
   <style>
-    @page{size:4in 6in;margin:7mm 7mm 8mm}
-    body{font:9pt/1.25 Arial,sans-serif;margin:0;color:#111;font-variant-numeric:tabular-nums}
-    @media screen{body{max-width:90mm;margin:5mm auto;padding:0 5mm}}
+    @page{size:4in 6in;margin:5mm 4mm 6mm}
+    body{font:10pt/1.15 Arial,sans-serif;margin:0;color:#111;font-variant-numeric:tabular-nums}
+    @media screen{
+      body{background:#e9e9e9;text-align:center;overflow-x:auto}
+      .invoice-sheet{position:relative;width:4in;height:6in;margin:12px auto 8px;background:#fff;text-align:left;box-shadow:0 1px 7px #0004}
+      .gst-invoice{position:absolute;top:5mm;left:50%;width:calc(4in - 8mm);transform:translateX(-50%) scale(var(--invoice-print-scale,1));transform-origin:top center}
+    }
     .gst-invoice{border:1px solid #222;padding:2.5mm;box-decoration-break:clone;-webkit-box-decoration-break:clone}
     header{padding-bottom:2mm;border-bottom:1px solid #222}h1,h2{margin:0}h1{font-size:15pt}h2{font-size:10pt}
-    p{margin:2.5mm 0;overflow-wrap:anywhere}
+    p{margin:1.5mm 0;overflow-wrap:anywhere}
     table{width:100%;border-collapse:collapse;table-layout:fixed}
-    td,th{padding:1.5mm .7mm;border-bottom:1px solid #aaa;text-align:right;vertical-align:top}
+    td,th{padding:.9mm .7mm;border-bottom:1px solid #aaa;text-align:right;vertical-align:top}
     td:first-child,th:first-child{text-align:left;overflow-wrap:anywhere}
     td:not(:first-child),th:not(:first-child){white-space:nowrap}
     tr,.totals{break-inside:avoid}td small{display:block;margin-top:.5mm}
-    .totals{width:52mm;max-width:100%;margin:2.5mm 0 0 auto}
-    .totals div{display:grid;grid-template-columns:1fr auto;gap:2mm;padding:.5mm .7mm}
+    tr:has(+ .price-detail) td{border-bottom:0;padding-bottom:.4mm}
+    .price-detail td{padding-top:0;padding-bottom:1mm;white-space:normal;text-align:left}
+    .price-detail small{margin:0}
+    .totals{width:52mm;max-width:100%;margin:1.5mm 0 0 auto}
+    .totals div{display:grid;grid-template-columns:1fr auto;gap:2mm;padding:.25mm .7mm}
     dd{margin:0;text-align:right;white-space:nowrap}.total-gst,.paid{font-weight:bold}
     .totals .paid{border-top:1px solid #222;margin-top:.7mm;padding-top:1mm}
     .invoice-thanks{border-top:1px solid #aaa;margin:2mm 0 0;padding-top:1.5mm;text-align:center;font-weight:bold;break-inside:avoid}
+    .invoice-feedback{display:block;margin-top:.8mm;font-weight:normal}
+    .invoice-feedback a{color:inherit;text-decoration:none}
     .invoice-measure .gst-invoice{transform:none!important}
     .invoice-measure .gst-invoice,.gst-invoice{box-sizing:border-box}
-    .invoice-measure .gst-invoice{width:calc(4in - 14mm)}
+    .invoice-measure .gst-invoice{width:calc(4in - 8mm)}
     @media print{
       button{display:none}
-      .invoice-sheet{position:relative;height:calc(6in - 17mm);break-inside:avoid;overflow:hidden}
-      .gst-invoice{position:absolute;top:0;left:50%;width:calc(4in - 14mm);transform:translateX(-50%) scale(var(--invoice-print-scale,1));transform-origin:top center}
+      .invoice-sheet{position:relative;height:calc(6in - 13mm);break-inside:avoid;overflow:hidden}
+      .gst-invoice{position:absolute;top:0;left:50%;width:calc(4in - 8mm);transform:translateX(-50%) scale(var(--invoice-print-scale,1));transform-origin:top center}
     }
   </style>
   <div class="invoice-sheet"><main class="gst-invoice"><header><h1>${e(inv.seller)}</h1><h2>${preview ? "GST breakdown preview" : "Tax Invoice"}</h2></header>
@@ -118,7 +129,7 @@ function render(inv: Invoice, preview = false, details = inv.comboDetails ?? [])
   <table><colgroup><col style="width:41%"><col style="width:9%"><col style="width:17%"><col style="width:16%"><col style="width:17%"></colgroup><thead><tr><th>Product</th><th>Qty</th><th>Taxable</th><th>GST</th><th>Total</th></tr></thead><tbody>${rows}</tbody></table>
   ${preview && details.some(Boolean) ? "<p>Combo split uses current standalone prices for reference only; it does not determine supply classification.</p>" : ""}
   <dl class="totals">${discount > 0 ? `<div><dt>Before discount</dt><dd>₹${amount(t.gross + discount)}</dd></div><div><dt>Discount</dt><dd>−₹${amount(discount)}</dd></div>` : ""}${totals}</dl>
-  ${preview ? "" : '<p>Reverse charge: No</p><footer class="invoice-thanks">Thank you for shopping with Alpha Queen!</footer>'}</main></div><button onclick="window.print()">${preview ? "Print preview" : "Print invoice"}</button>${invoicePrintFit}</html>`,
+  ${preview ? "" : '<p>Reverse charge: No</p>'}<footer class="invoice-thanks">Thank you for shopping with Alpha Queen!<span class="invoice-feedback">Please share your valuable feedback on <a href="https://alphaqueenofficial.com/">alphaqueenofficial.com</a> or on <a href="https://www.amazon.in/">Amazon.in</a> if you purchased there.</span></footer></main></div><button onclick="window.print()">${preview ? "Print preview" : "Print invoice"}</button>${invoicePrintFit}</html>`,
   { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
 }
 

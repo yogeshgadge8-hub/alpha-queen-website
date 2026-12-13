@@ -117,7 +117,7 @@ if (!pool) {
   assert.match(comboHtml, /HSN 33059011/);
   assert.match(comboHtml, /HSN 33051090/);
   assert.match(comboHtml, /MRP ₹549\.00 · Selling ₹499\.00 · Discount ₹49\.50 · Final ₹449\.50/);
-  assert.match(comboHtml, /<dt>Combo discount<\/dt><dd>−₹99\.00<\/dd>/);
+  assert.match(comboHtml, /<dt>Discount<\/dt><dd>−₹99\.00<\/dd>/);
   assert.match(comboHtml, /<dt>Paid total<\/dt><dd>₹899\.00<\/dd>/);
   assert.match(comboHtml, /<dt>Total GST<\/dt><dd>₹42\.81<\/dd>/);
   assert.match(comboHtml, /<dt>Taxable<\/dt><dd>₹856\.19<\/dd>/);
@@ -128,7 +128,20 @@ if (!pool) {
   assert.match(invoiceHtml, /<dt>Total GST<\/dt><dd>₹42\.81<\/dd>/);
   assert.match(invoiceHtml, /HSN 33059011/);
   assert.match(invoiceHtml, /HSN 33051090/);
-  assert.match(invoiceHtml, /<dt>Combo discount<\/dt><dd>−₹99\.00<\/dd>/);
+  assert.match(invoiceHtml, /<dt>Discount<\/dt><dd>−₹99\.00<\/dd>/);
+  assert.match(invoiceHtml, /class="price-detail"><td colspan="5">/);
+  assert.match(invoiceHtml, /Please share your valuable feedback on /);
+  assert.match(invoiceHtml, /@page\{size:4in 6in;margin:5mm 4mm 6mm\}/);
+  if (process.env.INVOICE_LAYOUT_SAMPLE === "1") {
+    const { mkdir, writeFile } = await import("node:fs/promises");
+    const output = new URL("../output/gst-bill-samples/", import.meta.url);
+    await mkdir(output, { recursive: true });
+    const sample = invoiceHtml.replaceAll("Test Seller", "ALPHA QUEEN")
+      .replace("<h2>Tax Invoice</h2>", "<h2>Sample · Layout preview only</h2>")
+      .replace(/<b>Invoice:<\/b>[^<]*/, "<b>Invoice:</b> SAMPLE — not issued")
+      .replace("27AAAAAAAAAAAAA", "SAMPLE ONLY");
+    await writeFile(new URL("hair-care-invoice-layout-preview.html", output), sample);
+  }
   assert.equal(await (await print(order.id)).text(), invoiceHtml);
   assert.equal(snapshots.size, 2);
   for (const [sku, name] of [["13", "De Pigment Skincare Combo"], ["14", "Skin Up Skincare Combo"]]) {
@@ -139,7 +152,7 @@ if (!pool) {
     assert.equal(skinCombo.status, 200);
     const skinHtml = await skinCombo.text();
     assert.equal((skinHtml.match(/<td>18%<\/td>/g) ?? []).length, 4);
-    assert.match(skinHtml, /<dt>Combo discount<\/dt><dd>−₹97\.00<\/dd>/);
+    assert.match(skinHtml, /<dt>Discount<\/dt><dd>−₹97\.00<\/dd>/);
     assert.match(skinHtml, /<dt>Taxable<\/dt><dd>₹1355\.08<\/dd>/);
     assert.match(skinHtml, /<dt>Total GST<\/dt><dd>₹243\.92<\/dd>/);
     assert.match(skinHtml, /<dt>Paid total<\/dt><dd>₹1599\.00<\/dd>/);
