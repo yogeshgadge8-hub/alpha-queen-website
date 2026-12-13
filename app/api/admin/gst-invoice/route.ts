@@ -107,7 +107,7 @@ function render(inv: Invoice, preview = false, details = inv.comboDetails ?? [])
     @media print{
       button{display:none}
       .invoice-sheet{position:relative;height:calc(6in - 12mm);break-inside:avoid;overflow:hidden}
-      .gst-invoice{position:absolute;top:0;left:0;width:calc(4in - 10mm);transform:scale(var(--invoice-print-scale,1));transform-origin:top left}
+      .gst-invoice{position:absolute;top:0;left:50%;width:calc(4in - 10mm);transform:translateX(-50%) scale(var(--invoice-print-scale,1));transform-origin:top center}
     }
   </style>
   <div class="invoice-sheet"><main class="gst-invoice"><header><h1>${e(inv.seller)}</h1><h2>${preview ? "GST breakdown preview" : "Tax Invoice"}</h2></header>
