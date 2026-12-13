@@ -210,7 +210,13 @@ async function issueInvoice(id: string) {
     const [orders] = await c.query<RowDataPacket[]>("SELECT * FROM orders WHERE id = ? FOR UPDATE", [id]);
     const o = orders[0];
     const [existing] = await c.query<RowDataPacket[]>("SELECT snapshot FROM gst_invoices WHERE order_id = ?", [id]);
-    if (existing[0]) { await c.commit(); return render(JSON.parse(existing[0].snapshot)); }
+    if (existing[0]) {
+      await c.commit();
+      if (o?.source === "direct" && o.status === "cancelled") {
+        return new Response("This invoice is marked cancelled in Order Desk. The original record is retained and cannot be reprinted as an active invoice.", { status: 409 });
+      }
+      return render(JSON.parse(existing[0].snapshot));
+    }
     const items = o ? JSON.parse(o.items_json) : [];
     if (!o || !Array.isArray(items) || !canIssueGstInvoice({
       source: o.source, paymentStatus: o.payment_status, status: o.status,

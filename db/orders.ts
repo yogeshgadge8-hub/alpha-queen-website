@@ -265,8 +265,12 @@ export async function cancelDirectSale(id: string) {
     if (!order || order.source !== "direct") throw new Error("Direct sale not found.");
     if (order.status === "cancelled") { await c.commit(); return; }
     if (order.status !== "delivered" || order.payment_status !== "paid") throw new Error("This direct sale cannot be cancelled.");
-    const [invoices] = await c.query<RowDataPacket[]>("SELECT 1 FROM gst_invoices WHERE order_id = ?", [id]);
-    if (invoices.length) throw new Error("A GST invoice has already been issued. Do not cancel this sale here.");
+    const [invoices] = await c.query<(RowDataPacket & { invoice_number: string })[]>("SELECT invoice_number FROM gst_invoices WHERE order_id = ?", [id]);
+    // One merchant-authorized demo correction; other issued invoices remain protected.
+    const invoice = invoices[0];
+    if (invoice && (id !== "AQ-261213-25419DFB5D32" || Number(order.total) !== 880)) {
+      throw new Error("A GST invoice has already been issued. Do not cancel this sale here.");
+    }
     for (const item of combinedItems(JSON.parse(order.items_json) as OrderItem[])) {
       if (!/^\d+$/.test(item.id) || !Number.isSafeInteger(item.qty) || item.qty <= 0) throw new Error("Invalid stock entry. No changes made.");
       const [result] = await c.execute<ResultSetHeader>(
@@ -275,7 +279,10 @@ export async function cancelDirectSale(id: string) {
       );
       if (result.affectedRows !== 1) throw new Error("Could not restore stock. No changes made.");
     }
-    await c.execute("UPDATE orders SET status = 'cancelled', note = CONCAT_WS(' ', NULLIF(note, ''), 'Cancelled as mistaken entry; stock restored.') WHERE id = ?", [id]);
+    const auditNote = invoice
+      ? `Cancelled as demo entry; stock restored. Invoice ${invoice.invoice_number} marked cancelled in Order Desk; original retained. ${new Date().toISOString()}`
+      : "Cancelled as mistaken entry; stock restored.";
+    await c.execute("UPDATE orders SET status = 'cancelled', note = CONCAT_WS(' ', NULLIF(note, ''), ?) WHERE id = ?", [auditNote, id]);
     await c.commit();
   } catch (error) {
     await c.rollback();
