@@ -147,17 +147,17 @@ export default function OrdersPage() {
         </div>
 
         <section className="orders-list">
-          <form className="no-print order-filters" action="/api/admin/daily-orders" method="get" target="_blank" rel="noopener" style={{padding:"12px 16px",alignItems:"center"}}>
-            <label>Daily orders <input type="date" name="date" defaultValue={new Intl.DateTimeFormat("en-CA", {timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(lastUpdated ?? new Date())} required /></label>
-            <button type="submit" name="mode" value="preview">Preview daily orders</button>
-            <button type="submit" name="mode" value="download">Download Daily Orders PDF</button>
-          </form>
           <div className="daily-order-summary no-print">
             <div><small>TODAY&apos;S ORDERS (IST)</small><b>{loading ? "—" : todayOrders.length}</b></div>
             <div><small>TODAY&apos;S PAID REVENUE</small><b>{loading ? "—" : `₹${todayPaid}`}</b></div>
             <div><small>PAYMENT PENDING · ALL DATES</small><b>{loading ? "—" : paymentPending.length}</b></div>
             <div><small>AWAITING DISPATCH · ALL DATES</small><b>{loading ? "—" : dispatchPending.length}</b></div>
           </div>
+          <form className="no-print order-filters daily-orders-tools" action="/api/admin/daily-orders" method="get" target="_blank" rel="noopener">
+            <label>Daily orders <input type="date" name="date" defaultValue={new Intl.DateTimeFormat("en-CA", {timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(lastUpdated ?? new Date())} required /></label>
+            <button type="submit" name="mode" value="preview">Preview daily orders</button>
+            <button type="submit" name="mode" value="download">Download Daily Orders PDF</button>
+          </form>
           <div className="orders-toolbar no-print">
             <div><small>ORDER DESK</small><h2>Order list</h2><p>{visibleOrders.length} order{visibleOrders.length === 1 ? "" : "s"} · {filterNames[filter]}{lastUpdated ? ` · Updated ${lastUpdated.toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" })} IST` : ""}</p></div>
             <div className="order-filters">

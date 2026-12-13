@@ -1,4 +1,26 @@
 @media screen {
+  .orders-page .daily-orders-tools {
+    align-items: center;
+    margin: 0 0 18px;
+    padding: 0 0 14px;
+    border-bottom: 1px solid #d8d1c7;
+  }
+  .orders-page .daily-orders-tools label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    font-weight: 750;
+  }
+  .orders-page .daily-orders-tools input[type="date"] {
+    box-sizing: border-box;
+    min-height: 44px;
+    padding: 8px 10px;
+    border: 1px solid #cfc7bc;
+    background: #fff;
+    color: #34302b;
+    font: inherit;
+  }
   .orders-page .orders-toolbar {
     flex-direction: column;
     align-items: stretch;
