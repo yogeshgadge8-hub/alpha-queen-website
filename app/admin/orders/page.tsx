@@ -126,7 +126,7 @@ export default function OrdersPage() {
 
   return (
     <main className="orders-page">
-      <header className="orders-header"><div><a href="/" className="orders-logo">ALPHA QUEEN<span>order desk</span></a><p>Website, Instagram आणि WhatsApp orders एकाच ठिकाणी.</p></div><div><a href="/admin/analytics">Analytics</a><a href="/admin/catalog">Products & content</a><a href="/profit-calculator">Profit calculator</a><a href="/">View store</a></div></header>
+      <header className="orders-header"><div><a href="/" className="orders-logo">ALPHA QUEEN<span>order desk</span></a><p>Website, Instagram आणि WhatsApp orders एकाच ठिकाणी.</p></div><div><a href="/admin/analytics">Analytics</a><a href="/admin/sales-register">CA Sales Register</a><a href="/admin/catalog">Products & content</a><a href="/profit-calculator">Profit calculator</a><a href="/">View store</a></div></header>
       <section className="orders-alert"><b>ADMIN ORDER DESK</b><span>Website orders इथे automatically दिसतील. Payment gateway webhook जोडल्यानंतर paid orders automatic confirm होतील; तोपर्यंत “Mark paid & confirm” वापरा. WhatsApp/Instagram orders खाली manually add करा.</span></section>
       <section className="orders-shell">
         <div className="no-print">
