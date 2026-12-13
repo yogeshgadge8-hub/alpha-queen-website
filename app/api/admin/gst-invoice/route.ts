@@ -19,9 +19,25 @@ const invoicePrintFit = `<script>
     document.documentElement.classList.add('invoice-measure');
     try {
       for (const invoice of document.querySelectorAll('.gst-invoice')) {
-        const height = invoice.getBoundingClientRect().height;
         const available = (6 * 25.4 - 5 - 6 - 2) * 96 / 25.4;
-        invoice.style.setProperty('--invoice-print-scale', String(Math.min(1, available / Math.max(1, height))));
+        // Reflow at a wider logical width before scaling so the printed
+        // border stays full width instead of shrinking towards the middle.
+        const fit = scale => {
+          invoice.style.setProperty('--invoice-layout-width', (93.6 / scale) + 'mm');
+          return invoice.getBoundingClientRect().height * scale <= available;
+        };
+        let scale = 1;
+        if (!fit(1)) {
+          let low = .5, high = 1;
+          while (!fit(low)) low /= 2;
+          for (let i = 0; i < 12; i++) {
+            const mid = (low + high) / 2;
+            if (fit(mid)) low = mid; else high = mid;
+          }
+          scale = low;
+        }
+        fit(scale);
+        invoice.style.setProperty('--invoice-print-scale', String(scale));
       }
     } finally {
       document.documentElement.classList.remove('invoice-measure');
@@ -92,7 +108,7 @@ function render(inv: Invoice, preview = false, details = inv.comboDetails ?? [])
     @media screen{
       body{background:#e9e9e9;text-align:center;overflow-x:auto}
       .invoice-sheet{position:relative;width:4in;height:6in;margin:12px auto 8px;background:#fff;text-align:left;box-shadow:0 1px 7px #0004}
-      .gst-invoice{position:absolute;top:5mm;left:50%;width:calc(4in - 8mm);transform:translateX(-50%) scale(var(--invoice-print-scale,1));transform-origin:top center}
+      .gst-invoice{position:absolute;top:5mm;left:50%;width:var(--invoice-layout-width,93.6mm);transform:translateX(-50%) scale(var(--invoice-print-scale,1));transform-origin:top center}
     }
     .gst-invoice{border:1px solid #222;padding:2.5mm;box-decoration-break:clone;-webkit-box-decoration-break:clone}
     header{padding-bottom:2mm;border-bottom:1px solid #222}h1,h2{margin:0}h1{font-size:15pt}h2{font-size:10pt}
@@ -114,11 +130,11 @@ function render(inv: Invoice, preview = false, details = inv.comboDetails ?? [])
     .invoice-feedback a{color:inherit;text-decoration:none}
     .invoice-measure .gst-invoice{transform:none!important}
     .invoice-measure .gst-invoice,.gst-invoice{box-sizing:border-box}
-    .invoice-measure .gst-invoice{width:calc(4in - 8mm)}
+    .invoice-measure .gst-invoice{width:var(--invoice-layout-width,93.6mm)}
     @media print{
       button{display:none}
       .invoice-sheet{position:relative;height:calc(6in - 13mm);break-inside:avoid;overflow:hidden}
-      .gst-invoice{position:absolute;top:0;left:50%;width:calc(4in - 8mm);transform:translateX(-50%) scale(var(--invoice-print-scale,1));transform-origin:top center}
+      .gst-invoice{position:absolute;top:0;left:50%;width:var(--invoice-layout-width,93.6mm);transform:translateX(-50%) scale(var(--invoice-print-scale,1));transform-origin:top center}
     }
   </style>
   <div class="invoice-sheet"><main class="gst-invoice"><header><h1>${e(inv.seller)}</h1><h2>${preview ? "GST breakdown preview" : "Tax Invoice"}</h2></header>
