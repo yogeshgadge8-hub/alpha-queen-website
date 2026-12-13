@@ -8,7 +8,7 @@ const COOKIE_NAME = "aq_admin_session";
 const SESSION_DAYS = 7;
 
 type AdminRow = RowDataPacket & { id: number; username: string; password_hash: string };
-type SessionRow = RowDataPacket & { id: number; username: string };
+type SessionRow = RowDataPacket & { id: number; username: string; worker: number; disabled: number };
 
 function hashPassword(password: string) {
   const salt = randomBytes(16).toString("hex");
@@ -55,32 +55,54 @@ export async function setupAdmin(username: string, password: string) {
 
 export async function loginAdmin(username: string, password: string) {
   await ensureSchema();
-  const [rows] = await database().execute<AdminRow[]>("SELECT id, username, password_hash FROM admins WHERE username = ? LIMIT 1", [username.trim().toLowerCase()]);
+  const [rows] = await database().execute<(AdminRow & {worker:number;disabled:number})[]>(`SELECT a.id,a.username,a.password_hash,w.admin_id IS NOT NULL AS worker,COALESCE(w.disabled,0) AS disabled
+    FROM admins a LEFT JOIN order_workers w ON w.admin_id=a.id WHERE a.username=? LIMIT 1`, [username.trim().toLowerCase()]);
   const admin = rows[0];
-  if (!admin || !verifyPassword(password, admin.password_hash)) throw new Error("Invalid username or password");
+  if (!admin || admin.disabled || !verifyPassword(password, admin.password_hash)) throw new Error("Invalid username or password");
   const token = randomBytes(32).toString("base64url");
   const expires = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000);
   await database().execute("DELETE FROM admin_sessions WHERE expires_at < NOW(3)");
   await database().execute("INSERT INTO admin_sessions (token_hash, admin_id, expires_at, created_at) VALUES (?, ?, ?, ?)", [tokenHash(token), admin.id, expires, new Date()]);
   const jar = await cookies();
   jar.set(COOKIE_NAME, token, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", expires });
-  return { id: admin.id, username: admin.username };
+  return { id: admin.id, username: admin.username, worker: Boolean(admin.worker) };
 }
 
-export async function currentAdmin() {
+export async function currentOrderUser() {
   const token = (await cookies()).get(COOKIE_NAME)?.value;
   if (!token) return null;
   await ensureSchema();
-  const [rows] = await database().execute<SessionRow[]>(`SELECT admins.id, admins.username FROM admin_sessions
+  const [rows] = await database().execute<SessionRow[]>(`SELECT admins.id, admins.username, w.admin_id IS NOT NULL AS worker, COALESCE(w.disabled,0) AS disabled FROM admin_sessions
     INNER JOIN admins ON admins.id = admin_sessions.admin_id
+    LEFT JOIN order_workers w ON w.admin_id=admins.id
     WHERE admin_sessions.token_hash = ? AND admin_sessions.expires_at > NOW(3) LIMIT 1`, [tokenHash(token)]);
-  return rows[0] ? { id: Number(rows[0].id), username: rows[0].username } : null;
+  return rows[0] && !rows[0].disabled ? { id: Number(rows[0].id), username: rows[0].username, worker:Boolean(rows[0].worker) } : null;
+}
+
+export async function currentAdmin() {
+  const session = await currentOrderUser();
+  return session?.worker ? null : session;
 }
 
 export async function requireAdmin(returnTo: string) {
-  const admin = await currentAdmin();
+  const admin = await currentOrderUser();
   if (!admin) redirect(`/admin/login?returnTo=${encodeURIComponent(returnTo)}`);
+  if (admin.worker) redirect("/admin/worker-orders");
   return admin;
+}
+
+export async function createOrderWorker(username: string, password: string) {
+  if (!/^[a-z0-9._-]{4,40}$/.test(username) || password.length < 12 || password.length > 128) throw new Error("Use a 4–40 character username and a 12–128 character password.");
+  const c = await database().getConnection();
+  try {
+    await c.beginTransaction();
+    const now = new Date();
+    const [result] = await c.execute<import("mysql2/promise").ResultSetHeader>(
+      "INSERT INTO admins (username,password_hash,created_at,updated_at) VALUES (?,?,?,?)",[username,hashPassword(password),now,now]);
+    await c.execute("INSERT INTO order_workers (admin_id) VALUES (?)",[result.insertId]);
+    await c.commit();
+  } catch (e) { await c.rollback(); throw e; }
+  finally { c.release(); }
 }
 
 export async function logoutAdmin() {

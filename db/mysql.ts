@@ -99,6 +99,12 @@ async function initializeSchema() {
     updated_at DATETIME(3) NOT NULL
   ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
 
+  await db.query(`CREATE TABLE IF NOT EXISTS order_workers (
+    admin_id BIGINT UNSIGNED PRIMARY KEY,
+    disabled BOOLEAN NOT NULL DEFAULT FALSE,
+    CONSTRAINT fk_order_worker_admin FOREIGN KEY (admin_id) REFERENCES admins(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB`);
+
   await db.query(`CREATE TABLE IF NOT EXISTS admin_sessions (
     token_hash CHAR(64) PRIMARY KEY,
     admin_id BIGINT UNSIGNED NOT NULL,

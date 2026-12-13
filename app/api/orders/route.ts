@@ -1,6 +1,6 @@
-import { cancelDirectSale, completeDirectHandover, confirmOrderPayment, createOrder, deleteOrder, listOrders, storedCheckout, updateOrderStatus, validateOrder } from "@/db/orders";
+import { advanceWorkerOrder, cancelDirectSale, completeDirectHandover, confirmOrderPayment, createOrder, deleteOrder, listOrders, storedCheckout, updateOrderStatus, validateOrder } from "@/db/orders";
 import { directPaymentPath } from "@/lib/direct-payment";
-import { currentAdmin } from "@/db/admin-auth";
+import { currentAdmin, currentOrderUser } from "@/db/admin-auth";
 import { razorpayConfig, razorpayRequest, type RazorpayOrder } from "@/lib/razorpay";
 import { readCart } from "@/lib/whatsapp-cart";
 import { createOrderBrowserToken, orderBrowserHash, orderBrowserToken, setOrderBrowserCookie } from "@/lib/order-view";
@@ -14,10 +14,11 @@ async function adminOnly() {
 }
 
 export async function GET() {
-  const denied = await adminOnly();
-  if (denied) return denied;
+  const user = await currentOrderUser();
+  if (!user) return Response.json({error:"Admin login required"},{status:401});
   try { return Response.json({ orders: (await listOrders()).map(order => ({
-    ...order, paymentPath: order.source === "direct" && order.paymentStatus === "pending" &&
+    ...order, note: user.worker ? (order.note?.startsWith("[COD] ") ? "[COD] " : "") : order.note,
+    paymentPath: !user.worker && order.source === "direct" && order.paymentStatus === "pending" &&
       order.note?.startsWith("Payment: Razorpay.") && Date.now() - Date.parse(order.createdAt) <= 86400000
       ? directPaymentPath(order.id) : undefined,
   })) }, { headers: { "Cache-Control": "no-store" } }); }
@@ -53,8 +54,9 @@ export async function POST(request: Request) {
       ...body, source: "website", items: cart.ids.map((id) => ({ id, name: "Product", qty: 1 })),
     } : body);
     if (input.source !== "website") {
-      const denied = await adminOnly();
-      if (denied) return denied;
+      const user = await currentOrderUser();
+      if (!user) return Response.json({error:"Admin login required"},{status:401});
+      if (user.worker && input.paymentStatus === "paid") return Response.json({error:"Only the owner can record payments."},{status:403});
       return Response.json({ order: await createOrder(input) }, { status: 201 });
     }
     if (!config) return Response.json({ error: "Online payments are not available yet" }, { status: 503 });
@@ -108,11 +110,18 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const denied = await adminOnly();
-  if (denied) return denied;
+  const user = await currentOrderUser();
+  if (!user) return Response.json({error:"Admin login required"},{status:401});
   try {
     const body = await request.json() as { id?: string; status?: string; action?: string };
     if (!body.id) throw new Error("Order id is required");
+    if (user.worker) {
+      const previous: Record<string,string> = {packed:"confirmed",shipped:"packed",delivered:"shipped"};
+      const from = body.status && Object.hasOwn(previous,body.status) ? previous[body.status] : undefined;
+      if (body.action || !from) return Response.json({error:"Workers can only move orders forward through dispatch."},{status:403});
+      await advanceWorkerOrder(body.id, from, body.status!);
+      return Response.json({ok:true});
+    }
     if (body.action === "confirm-payment") await confirmOrderPayment(body.id);
     else if (body.action === "cancel-direct-sale") await cancelDirectSale(body.id);
     else if (body.action === "complete-direct-handover") await completeDirectHandover(body.id);

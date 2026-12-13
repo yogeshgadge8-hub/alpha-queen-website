@@ -171,6 +171,15 @@ export async function listOrders(): Promise<OrderRecord[]> {
 }
 
 
+export async function advanceWorkerOrder(id: string, from: string, to: string) {
+  if (!["confirmed:packed","packed:shipped","shipped:delivered"].includes(`${from}:${to}`)) throw new Error("Invalid dispatch step.");
+  await ensureSchema();
+  const [result] = await database().execute<ResultSetHeader>(`UPDATE orders SET status=?
+    WHERE id=? AND source<>'direct' AND
+    ((status=? AND (payment_status='paid' OR note LIKE '[COD] %')) OR (?='packed' AND status='new' AND note LIKE '[COD] %'))`,[to,id,from,to]);
+  if (!result.affectedRows) throw new Error("This order is not ready for that dispatch step.");
+}
+
 export async function updateOrderStatus(id: string, status: string) {
   if (!("new confirmed packed shipped delivered cancelled".split(" ")).includes(status)) throw new Error("Invalid order status");
   await ensureSchema();
