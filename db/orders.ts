@@ -250,6 +250,41 @@ export async function confirmOrderPayment(id: string, payment?: { id: string; or
   } finally { connection.release(); }
 }
 
+export async function cancelDirectSale(id: string) {
+  await ensureSchema();
+  const db = database();
+  await db.query(`CREATE TABLE IF NOT EXISTS gst_invoices (
+    order_id VARCHAR(40) PRIMARY KEY, invoice_number VARCHAR(16) NOT NULL UNIQUE,
+    snapshot LONGTEXT NOT NULL
+  ) ENGINE=InnoDB`);
+  const c = await db.getConnection();
+  try {
+    await c.beginTransaction();
+    const [orders] = await c.query<OrderRow[]>("SELECT * FROM orders WHERE id = ? FOR UPDATE", [id]);
+    const order = orders[0];
+    if (!order || order.source !== "direct") throw new Error("Direct sale not found.");
+    if (order.status === "cancelled") { await c.commit(); return; }
+    if (order.status !== "delivered" || order.payment_status !== "paid") throw new Error("This direct sale cannot be cancelled.");
+    const [invoices] = await c.query<RowDataPacket[]>("SELECT 1 FROM gst_invoices WHERE order_id = ?", [id]);
+    if (invoices.length) throw new Error("A GST invoice has already been issued. Do not cancel this sale here.");
+    for (const item of combinedItems(JSON.parse(order.items_json) as OrderItem[])) {
+      if (!/^\d+$/.test(item.id) || !Number.isSafeInteger(item.qty) || item.qty <= 0) throw new Error("Invalid stock entry. No changes made.");
+      const [result] = await c.execute<ResultSetHeader>(
+        "UPDATE inventory SET stock = stock + ?, updated_at = ? WHERE product_id = ?",
+        [item.qty, new Date(), Number(item.id)],
+      );
+      if (result.affectedRows !== 1) throw new Error("Could not restore stock. No changes made.");
+    }
+    await c.execute("UPDATE orders SET status = 'cancelled', note = CONCAT_WS(' ', NULLIF(note, ''), 'Cancelled as mistaken entry; stock restored.') WHERE id = ?", [id]);
+    await c.commit();
+  } catch (error) {
+    await c.rollback();
+    throw error;
+  } finally {
+    c.release();
+  }
+}
+
 export async function deleteOrder(id: string) {
   if (!id.startsWith("AQ-")) throw new Error("Invalid order id");
   await ensureSchema();

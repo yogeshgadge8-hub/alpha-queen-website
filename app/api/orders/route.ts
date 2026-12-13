@@ -1,4 +1,4 @@
-import { confirmOrderPayment, createOrder, deleteOrder, listOrders, storedCheckout, updateOrderStatus, validateOrder } from "@/db/orders";
+import { cancelDirectSale, confirmOrderPayment, createOrder, deleteOrder, listOrders, storedCheckout, updateOrderStatus, validateOrder } from "@/db/orders";
 import { currentAdmin } from "@/db/admin-auth";
 import { razorpayConfig, razorpayRequest, type RazorpayOrder } from "@/lib/razorpay";
 import { readCart } from "@/lib/whatsapp-cart";
@@ -100,6 +100,7 @@ export async function PATCH(request: Request) {
     const body = await request.json() as { id?: string; status?: string; action?: string };
     if (!body.id) throw new Error("Order id is required");
     if (body.action === "confirm-payment") await confirmOrderPayment(body.id);
+    else if (body.action === "cancel-direct-sale") await cancelDirectSale(body.id);
     else {
       if (!body.status) throw new Error("Order status is required");
       await updateOrderStatus(body.id, body.status);
