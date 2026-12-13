@@ -40,7 +40,7 @@ const shortNames: Readonly<Record<string, string | undefined>> = {
   "12": "SPF 50 Sunscreen Lotion 100 ml",
 };
 type ComboDetail = { name: string; mrpUnit?: number; regularUnit: number; discountUnit: number };
-type PreviewItem = Parameters<typeof calculateGstInvoice>[0]["items"][number];
+type PreviewItem = Parameters<typeof calculateGstInvoice>[0]["items"][number] & { regularPrice?: number };
 async function itemizeCombos(db: Pick<PoolConnection, "query">, original: PreviewItem[]) {
   const required = [...new Set(original.flatMap(item => comboMembers[item.id] ?? []))];
   const catalog = new Map<number, { name: string; unit: number; mrpUnit?: number }>();
@@ -54,7 +54,12 @@ async function itemizeCombos(db: Pick<PoolConnection, "query">, original: Previe
   const details: (ComboDetail | undefined)[] = [];
   const items = original.flatMap<PreviewItem>((item, previewComboGroup) => {
     const ids = comboMembers[item.id];
-    if (!ids) { details.push(undefined); return [{ ...item, previewComboGroup: undefined }]; }
+    if (!ids) {
+      const regularUnit = Math.round((item.regularPrice ?? 0) * 100);
+      const discountUnit = regularUnit - Math.round(item.price * 100);
+      details.push(discountUnit > 0 ? { name: "Direct sale", regularUnit, discountUnit } : undefined);
+      return [{ ...item, previewComboGroup: undefined }];
+    }
     const prices = ids.map(sku => catalog.get(sku)?.unit ?? 0);
     const unit = Math.round(item.price * 100);
     if (unit > prices.reduce((a, b) => a + b, 0)) throw new Error("Current standalone prices are below the combo sale price.");
@@ -111,7 +116,7 @@ function render(inv: Invoice, preview = false, details = inv.comboDetails ?? [])
   <p><b>Bill to / Ship to</b><br>${e(inv.customer)}<br>${e(inv.address)}<br>Place of supply: ${e(inv.place)}</p>
   <table><colgroup><col style="width:41%"><col style="width:9%"><col style="width:17%"><col style="width:16%"><col style="width:17%"></colgroup><thead><tr><th>Product</th><th>Qty</th><th>Taxable</th><th>GST</th><th>Total</th></tr></thead><tbody>${rows}</tbody></table>
   ${preview && details.some(Boolean) ? "<p>Combo split uses current standalone prices for reference only; it does not determine supply classification.</p>" : ""}
-  <dl class="totals">${details.some(Boolean) ? `<div><dt>Before combo discount</dt><dd>₹${amount(t.gross + discount)}</dd></div><div><dt>Combo discount</dt><dd>−₹${amount(discount)}</dd></div>` : ""}${totals}</dl>
+  <dl class="totals">${discount > 0 ? `<div><dt>Before discount</dt><dd>₹${amount(t.gross + discount)}</dd></div><div><dt>Discount</dt><dd>−₹${amount(discount)}</dd></div>` : ""}${totals}</dl>
   ${preview ? "" : '<p>Reverse charge: No</p><footer class="invoice-thanks">Thank you for shopping with Alpha Queen!</footer>'}</main></div><button onclick="window.print()">${preview ? "Print preview" : "Print invoice"}</button>${invoicePrintFit}</html>`,
   { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
 }
@@ -209,8 +214,8 @@ async function issueInvoice(id: string) {
     const items = o ? JSON.parse(o.items_json) : [];
     if (!o || !Array.isArray(items) || !canIssueGstInvoice({
       source: o.source, paymentStatus: o.payment_status, status: o.status,
-      state: String(o.state), shipping: Number(o.shipping), items,
-    })) throw new Error("Issuance requires a confirmed, paid Maharashtra website order with no shipping charge and only invoice-enabled products or combos.");
+      state: String(o.state), shipping: Number(o.shipping), items, note: o.note,
+    })) throw new Error("Issuance requires an eligible paid Maharashtra order with verified invoice valuation, no shipping charge and invoice-enabled products.");
     const itemized = await itemizeCombos(c, items);
     const tax = calculateGstInvoice({ items: itemized.items, total: Number(o.total),
       shipping: Number(o.shipping), interstate: false }, enabledSaleTax);

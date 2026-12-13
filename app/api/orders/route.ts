@@ -22,6 +22,11 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
+    if (typeof body?.source === "string" && body.source.trim().toLowerCase() === "direct") {
+      const denied = await adminOnly();
+      if (denied) return denied;
+      return Response.json({ order: await createOrder(await validateOrder(body)) }, { status: 201 });
+    }
     const config = razorpayConfig();
     const cart = readCart(body?.whatsappCart);
     if (body?.whatsappCart !== undefined && !cart) {

@@ -1,10 +1,10 @@
-import type { RowDataPacket } from "mysql2/promise";
+import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import { database, ensureSchema } from "@/db/mysql";
 import { listProducts } from "@/db/catalog-state";
 
-export type OrderItem = { id: string; name: string; qty: number; price: number };
+export type OrderItem = { id: string; name: string; qty: number; price: number; regularPrice?: number };
 export type OrderInput = {
-  source: "website" | "instagram" | "whatsapp";
+  source: "website" | "instagram" | "whatsapp" | "direct";
   customerName: string;
   customerEmail?: string;
   mobile: string;
@@ -39,6 +39,25 @@ const clean = (value: unknown) => String(value ?? "").trim();
 export async function validateOrder(value: unknown): Promise<OrderInput> {
   const body = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
   const source = clean(body.source).toLowerCase();
+  if (source === "direct") {
+    const qty = Number(body.quantity);
+    const price = Number(body.price);
+    const method = clean(body.method);
+    if (!Number.isInteger(qty) || qty < 1 || qty > 25 || !Number.isInteger(price) || price < 1 || price > 1000000) throw new Error("Enter a valid quantity and whole-rupee selling price.");
+    if (!["Cash", "UPI"].includes(method) || body.handedOver !== true) throw new Error("Confirm payment received and goods handed over.");
+    const product = (await listProducts(false)).find((p) => String(p.id) === clean(body.productId));
+    if (!product) throw new Error("Select an active catalog product.");
+    const customerName = clean(body.customerName);
+    const mobile = clean(body.mobile);
+    const pincode = clean(body.pincode);
+    const city = clean(body.city);
+    const addressLine1 = clean(body.addressLine1);
+    if (!customerName || customerName.length > 160 || (mobile && !/^\d{10}$/.test(mobile)) ||
+        !addressLine1 || addressLine1.length > 255 || !city || city.length > 120 || !/^\d{6}$/.test(pincode)) throw new Error("Enter the customer's name and billing address; mobile is optional.");
+    return { source, customerName, mobile, pincode, city, addressLine1, state: "Maharashtra",
+      items: [{ id: String(product.id), name: product.name, qty, price, regularPrice: product.price }],
+      shipping: 0, paymentStatus: "paid", note: `Payment: ${method}. Hand delivery.${body.transactionValueConfirmed === true ? " Transaction value confirmed." : ""}` };
+  }
   if (!("website instagram whatsapp".split(" ")).includes(source)) throw new Error("Select a valid order source");
   const mobile = clean(body.mobile).replace(/\D/g, "").slice(-10);
   const customerEmail = source === "website" ? clean(body.customerEmail) : "";
@@ -100,11 +119,20 @@ export async function createOrder(input: OrderInput, createGatewayOrder?: (id: s
   const shipping = input.shipping ?? 0;
   const total = subtotal + shipping;
   const createdAt = new Date();
-  const initialStatus = input.paymentStatus === "paid" ? "confirmed" : "new";
+  const initialStatus = input.source === "direct" ? "delivered" : input.paymentStatus === "paid" ? "confirmed" : "new";
   const gatewayOrderId = await createGatewayOrder?.(id, total);
   const connection = await database().getConnection();
   try {
     await connection.beginTransaction();
+    if (input.source === "direct") {
+      for (const item of combinedItems(input.items)) {
+        const [result] = await connection.execute<ResultSetHeader>(
+          "UPDATE inventory SET stock = stock - ?, updated_at = ? WHERE product_id = ? AND stock >= ?",
+          [item.qty, createdAt, Number(item.id), item.qty],
+        );
+        if (!result.affectedRows) throw new Error(`Insufficient stock for ${item.name}.`);
+      }
+    }
     await connection.execute(`INSERT INTO orders
     (id, source, status, customer_name, mobile, address_line1, address_line2, landmark, pincode, city, state, items_json, subtotal, shipping, total, payment_status, note, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -142,9 +170,12 @@ export async function listOrders(): Promise<OrderRecord[]> {
   }));
 }
 
+
 export async function updateOrderStatus(id: string, status: string) {
   if (!("new confirmed packed shipped delivered cancelled".split(" ")).includes(status)) throw new Error("Invalid order status");
   await ensureSchema();
+  const [direct] = await database().query<OrderRow[]>("SELECT id FROM orders WHERE id = ? AND source = 'direct'", [id]);
+  if (direct.length) throw new Error("A completed direct sale cannot be changed through dispatch status.");
   if (["confirmed", "packed", "shipped", "delivered"].includes(status)) {
     const [rows] = await database().query<(RowDataPacket & { payment_status: string })[]>("SELECT payment_status FROM orders WHERE id = ? LIMIT 1", [id]);
     if (!rows[0]) throw new Error("Order not found");
@@ -223,7 +254,7 @@ export async function deleteOrder(id: string) {
   if (!id.startsWith("AQ-")) throw new Error("Invalid order id");
   await ensureSchema();
   const [result] = await database().execute<import("mysql2/promise").ResultSetHeader>(
-    "DELETE FROM orders WHERE id = ? AND NOT EXISTS (SELECT 1 FROM razorpay_orders WHERE order_id = ?)", [id, id],
+    "DELETE FROM orders WHERE id = ? AND source <> 'direct' AND NOT EXISTS (SELECT 1 FROM razorpay_orders WHERE order_id = ?)", [id, id],
   );
-  if (!result.affectedRows) throw new Error("Order not found or linked to a Razorpay payment attempt");
+  if (!result.affectedRows) throw new Error("Order not found or protected from dummy deletion.");
 }

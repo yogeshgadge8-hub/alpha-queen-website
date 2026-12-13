@@ -27,10 +27,12 @@ export const enabledSaleTax = {
   "12": { hsn: "33049930", rate: 18 },
 } as const;
 export function canIssueGstInvoice(order: {
-  source?: string; paymentStatus?: string; status?: string; state: string;
+  source?: string; paymentStatus?: string; status?: string; state: string; note?: string;
   shipping: number; items: readonly { id?: string }[];
 }) {
-  return order.source === "website" && order.paymentStatus === "paid" &&
+  const eligibleSource = order.source === "website" || (order.source === "direct" &&
+    order.status === "delivered" && /^Payment: (Cash|UPI)\. Hand delivery\. Transaction value confirmed\.$/.test(order.note ?? ""));
+  return eligibleSource && order.paymentStatus === "paid" &&
     ["confirmed", "packed", "shipped", "delivered"].includes(order.status ?? "") &&
     order.state.trim().toLowerCase() === "maharashtra" && order.shipping === 0 &&
     order.items.length > 0 &&

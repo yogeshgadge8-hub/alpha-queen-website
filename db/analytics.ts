@@ -1,6 +1,7 @@
 import type { RowDataPacket } from "mysql2/promise";
 import { database, ensureSchema } from "@/db/mysql";
 import { razorpayConfig } from "@/lib/razorpay";
+import { estimatedOrderGst } from "@/lib/report-product-gst";
 import { emptySales, reportRange, salesDay } from "@/lib/sales-report";
 
 export type AnalyticsSettings = {
@@ -18,7 +19,7 @@ type SettingsRow = RowDataPacket & {
   gst_rate: number; packaging_per_order: number; courier_per_order: number; gateway_rate: number;
   gateway_gst_rate: number; ads_per_order: number; software_per_order: number; other_per_order: number;
 };
-type OrderRow = RowDataPacket & { id: string; total: number; payment_status: string; status: string; items_json: string; created_at: Date };
+type OrderRow = RowDataPacket & { id: string; source: string; total: number; payment_status: string; status: string; items_json: string; created_at: Date };
 type ProductRow = RowDataPacket & { id: number; name: string; price: number; purchase_cost: number; stock: number; low_stock_threshold: number; active: number };
 
 const mapSettings = (row: SettingsRow): AnalyticsSettings => ({
@@ -60,7 +61,7 @@ export async function analyticsSnapshot(query = new URLSearchParams()) {
   await ensureSchema();
   const [settings, orderResult, productResult] = await Promise.all([
     readSettings(),
-    database().query<OrderRow[]>("SELECT id, total, payment_status, status, items_json, created_at FROM orders ORDER BY created_at DESC"),
+    database().query<OrderRow[]>("SELECT id, source, total, payment_status, status, items_json, created_at FROM orders ORDER BY created_at DESC"),
     database().query<ProductRow[]>(`SELECT p.id, p.name, p.price, p.purchase_cost, COALESCE(i.stock,0) AS stock,
       COALESCE(i.low_stock_threshold,5) AS low_stock_threshold, p.active FROM store_products p LEFT JOIN inventory i ON i.product_id=p.id ORDER BY p.id`),
   ]);
@@ -74,18 +75,25 @@ export async function analyticsSnapshot(query = new URLSearchParams()) {
   const productById = new Map(products.map((product) => [String(product.id), product]));
   const productByName = new Map(products.map((product) => [product.name.trim().toLowerCase(), product]));
   const orderProfit = (order: OrderRow) => {
-    const items = JSON.parse(order.items_json) as Array<{ id?: string; name?: string; qty?: number }>;
+    const items = JSON.parse(order.items_json) as Array<{ id?: string; name?: string; qty?: number; price?: number }>;
+    const resolveProduct = (item: typeof items[number]) => productById.get(String(item.id ?? "")) ?? productByName.get(String(item.name ?? "").trim().toLowerCase());
     let missingCost = false;
     const productCost = items.reduce((sum, item) => {
-      const product = productById.get(String(item.id ?? "")) ?? productByName.get(String(item.name ?? "").trim().toLowerCase());
+      const product = resolveProduct(item);
       if (!product || Number(product.purchase_cost) <= 0) missingCost = true;
       return sum + Number(product?.purchase_cost ?? 0) * Math.max(1, Number(item.qty) || 1);
     }, 0);
     const total = Number(order.total);
-    const revenueBeforeGst = total / (1 + settings.gstRate / 100);
-    const gateway = total * settings.gatewayRate / 100 * (1 + settings.gatewayGstRate / 100);
-    const fixed = settings.packagingPerOrder + settings.courierPerOrder + settings.adsPerOrder + settings.softwarePerOrder + settings.otherPerOrder;
-    return { profit: revenueBeforeGst - productCost - gateway - fixed, productCost, missingCost, gst: total - revenueBeforeGst, gateway };
+    const gst = order.source === "direct" ? estimatedOrderGst(total, settings.gstRate, items.map((item) => ({
+      productId: Number(resolveProduct(item)?.id ?? -1), unitPrice: item.price, quantity: item.qty,
+    }))) : total - total / (1 + settings.gstRate / 100);
+    const revenueBeforeGst = total - gst;
+    const direct = order.source === "direct";
+    const gateway = direct ? 0 : total * settings.gatewayRate / 100 * (1 + settings.gatewayGstRate / 100);
+    const packaging = direct ? 0 : settings.packagingPerOrder;
+    const courier = direct ? 0 : settings.courierPerOrder;
+    const fixed = packaging + courier + settings.adsPerOrder + settings.softwarePerOrder + settings.otherPerOrder;
+    return { profit: revenueBeforeGst - productCost - gateway - fixed, productCost, missingCost, gst, gateway, packaging, courier };
   };
   const summarize = (list: OrderRow[]) => list.reduce((summary, order) => {
     const result = orderProfit(order);
@@ -112,8 +120,8 @@ export async function analyticsSnapshot(query = new URLSearchParams()) {
       total.gst += result.gst;
       total.productCost += result.productCost;
       total.gateway += result.gateway;
-      total.packaging += settings.packagingPerOrder;
-      total.courier += settings.courierPerOrder;
+      total.packaging += result.packaging;
+      total.courier += result.courier;
       total.ads += settings.adsPerOrder;
       total.software += settings.softwarePerOrder;
       total.other += settings.otherPerOrder;

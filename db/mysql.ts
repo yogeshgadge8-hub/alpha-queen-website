@@ -40,7 +40,7 @@ async function initializeSchema() {
   )`);
   await db.query(`CREATE TABLE IF NOT EXISTS orders (
     id VARCHAR(40) PRIMARY KEY,
-    source ENUM('website','instagram','whatsapp') NOT NULL,
+    source ENUM('website','instagram','whatsapp','direct') NOT NULL,
     status ENUM('new','confirmed','packed','shipped','delivered','cancelled') NOT NULL DEFAULT 'new',
     customer_name VARCHAR(160) NOT NULL,
     mobile VARCHAR(10) NOT NULL,
@@ -61,6 +61,10 @@ async function initializeSchema() {
     INDEX idx_orders_mobile (mobile)
   ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
 
+  const [orderSource] = await db.query<import("mysql2/promise").RowDataPacket[]>("SHOW COLUMNS FROM orders LIKE 'source'");
+  if (!String(orderSource[0]?.Type).includes("'direct'")) {
+    await db.query("ALTER TABLE orders MODIFY source ENUM('website','instagram','whatsapp','direct') NOT NULL");
+  }
   await db.query(`CREATE TABLE IF NOT EXISTS razorpay_orders (
     order_id VARCHAR(40) PRIMARY KEY,
     gateway_order_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,

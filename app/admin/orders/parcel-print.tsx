@@ -6,7 +6,7 @@ import { canIssueGstInvoice } from "@/lib/gst-invoice-calculation";
 type PrintOrder = {
   id: string; createdAt: string; customerName: string;
   addressLine1: string; addressLine2: string; landmark: string; city: string; state: string; pincode: string;
-  source?: string; paymentStatus?: string; status?: string;
+  source?: string; paymentStatus?: string; status?: string; note?: string;
   items: { id?: string; name: string; qty: number; price: number }[]; subtotal: number; shipping: number; total: number;
 };
 type Label = { awb?: string; file?: File };
