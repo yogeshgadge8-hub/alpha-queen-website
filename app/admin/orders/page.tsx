@@ -23,6 +23,7 @@ const filterNames: Record<string, string> = { today: "Today", dispatch: "Awaitin
 export default function OrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [form, setForm] = useState(initialForm);
+  const [orderType, setOrderType] = useState<"direct" | "whatsapp" | "instagram">("direct");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -59,10 +60,11 @@ export default function OrdersPage() {
   const update = (key: keyof typeof initialForm, value: string) => setForm((current) => ({ ...current, [key]: value }));
 
   const addSocialOrder = async (event: FormEvent) => {
+    if (orderType === "direct") { event.preventDefault(); return; }
     event.preventDefault(); setSaving(true); setError("");
     try {
       const response = await fetch("/api/orders", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({
-        source: form.source, customerName: form.customerName, mobile: form.mobile, addressLine1: form.addressLine1,
+        source: orderType, customerName: form.customerName, mobile: form.mobile, addressLine1: form.addressLine1,
         addressLine2: form.addressLine2, landmark: form.landmark, pincode: form.pincode, city: form.city, state: form.state,
         items: [{ id: "social-order", name: form.product, qty: Number(form.quantity), price: Number(form.amount) }],
         paymentStatus: form.paymentStatus, note: form.note,
@@ -104,11 +106,20 @@ export default function OrdersPage() {
       <section className="orders-alert"><b>ADMIN ORDER DESK</b><span>Website orders इथे automatically दिसतील. Payment gateway webhook जोडल्यानंतर paid orders automatic confirm होतील; तोपर्यंत “Mark paid & confirm” वापरा. WhatsApp/Instagram orders खाली manually add करा.</span></section>
       <section className="orders-shell">
         <div className="no-print">
-        <DirectSale onSaved={async () => { setFilter("direct"); await loadOrders(); }} />
-        <details>
-        <summary>WhatsApp / Instagram manual order</summary>
-        <form className="social-order-form no-print" onSubmit={addSocialOrder}><div className="orders-title"><small>ADD SOCIAL ORDER</small><h1>Instagram / WhatsApp order</h1><p>Chatमध्ये आलेली customer माहिती इथे भरा; order listमध्ये save होईल.</p></div><div className="order-form-grid"><label><span>Order source *</span><select value={form.source} onChange={(event) => update("source", event.target.value)}><option value="whatsapp">WhatsApp</option><option value="instagram">Instagram</option></select></label><label><span>Full name *</span><input required value={form.customerName} onChange={(event) => update("customerName", event.target.value)} /></label><label><span>Mobile number *</span><input required inputMode="numeric" maxLength={10} value={form.mobile} onChange={(event) => update("mobile", event.target.value.replace(/\D/g, ""))} /></label><label className="wide"><span>Flat / house / building *</span><input required value={form.addressLine1} onChange={(event) => update("addressLine1", event.target.value)} /></label><label className="wide"><span>Area / street *</span><input required value={form.addressLine2} onChange={(event) => update("addressLine2", event.target.value)} /></label><label className="wide"><span>Landmark</span><input value={form.landmark} onChange={(event) => update("landmark", event.target.value)} /></label><label><span>PIN code *</span><input required inputMode="numeric" maxLength={6} value={form.pincode} onChange={(event) => update("pincode", event.target.value.replace(/\D/g, ""))} /></label><label><span>City *</span><input required value={form.city} onChange={(event) => update("city", event.target.value)} /></label><label><span>State *</span><input required value={form.state} onChange={(event) => update("state", event.target.value)} /></label><label className="wide"><span>Product / variant *</span><input required placeholder="Example: Body Wash 250 ml" value={form.product} onChange={(event) => update("product", event.target.value)} /></label><label><span>Quantity *</span><input required type="number" min="1" value={form.quantity} onChange={(event) => update("quantity", event.target.value)} /></label><label><span>Unit price ₹ *</span><input required type="number" min="0" value={form.amount} onChange={(event) => update("amount", event.target.value)} /></label><label><span>Payment</span><select value={form.paymentStatus} onChange={(event) => update("paymentStatus", event.target.value)}><option value="pending">Pending</option><option value="paid">Paid</option></select></label><label className="wide"><span>Internal note</span><textarea rows={3} value={form.note} onChange={(event) => update("note", event.target.value)} /></label></div>{error && <p className="form-error">{error}</p>}<button className="primary" disabled={saving}>{saving ? "Saving…" : "Add order →"}</button></form>
-        </details>
+          <div className="social-order-form" style={{ paddingBlock: "16px" }}>
+            <div className="order-form-grid">
+              <label className="wide"><span>Order type</span><select value={orderType} onChange={(event) => {
+                const value = event.target.value;
+                if (value === "direct" || value === "whatsapp" || value === "instagram") setOrderType(value);
+              }}><option value="direct">Direct Sale / Hand Delivery</option><option value="whatsapp">WhatsApp order</option><option value="instagram">Instagram order</option></select></label>
+            </div>
+          </div>
+          <div hidden={orderType !== "direct"}>
+            <DirectSale onSaved={async () => { setFilter("direct"); await loadOrders(); }} />
+          </div>
+          {orderType !== "direct" && (
+            <form className="social-order-form no-print" onSubmit={addSocialOrder}><div className="orders-title"><small>ADD SOCIAL ORDER</small><h1>{orderType === "instagram" ? "Instagram order" : "WhatsApp order"}</h1><p>Chatमध्ये आलेली customer माहिती इथे भरा; order listमध्ये save होईल.</p></div><div className="order-form-grid"><label><span>Full name *</span><input required value={form.customerName} onChange={(event) => update("customerName", event.target.value)} /></label><label><span>Mobile number *</span><input required inputMode="numeric" maxLength={10} value={form.mobile} onChange={(event) => update("mobile", event.target.value.replace(/\D/g, ""))} /></label><label className="wide"><span>Flat / house / building *</span><input required value={form.addressLine1} onChange={(event) => update("addressLine1", event.target.value)} /></label><label className="wide"><span>Area / street *</span><input required value={form.addressLine2} onChange={(event) => update("addressLine2", event.target.value)} /></label><label className="wide"><span>Landmark</span><input value={form.landmark} onChange={(event) => update("landmark", event.target.value)} /></label><label><span>PIN code *</span><input required inputMode="numeric" maxLength={6} value={form.pincode} onChange={(event) => update("pincode", event.target.value.replace(/\D/g, ""))} /></label><label><span>City *</span><input required value={form.city} onChange={(event) => update("city", event.target.value)} /></label><label><span>State *</span><input required value={form.state} onChange={(event) => update("state", event.target.value)} /></label><label className="wide"><span>Product / variant *</span><input required placeholder="Example: Body Wash 250 ml" value={form.product} onChange={(event) => update("product", event.target.value)} /></label><label><span>Quantity *</span><input required type="number" min="1" value={form.quantity} onChange={(event) => update("quantity", event.target.value)} /></label><label><span>Unit price ₹ *</span><input required type="number" min="0" value={form.amount} onChange={(event) => update("amount", event.target.value)} /></label><label><span>Payment</span><select value={form.paymentStatus} onChange={(event) => update("paymentStatus", event.target.value)}><option value="pending">Pending</option><option value="paid">Paid</option></select></label><label className="wide"><span>Internal note</span><textarea rows={3} value={form.note} onChange={(event) => update("note", event.target.value)} /></label></div>{error && <p className="form-error">{error}</p>}<button className="primary" disabled={saving}>{saving ? "Saving…" : "Add order →"}</button></form>
+          )}
         </div>
 
         <section className="orders-list">
