@@ -91,7 +91,7 @@ export async function validateOrder(value: unknown): Promise<OrderInput> {
     pincode, city: clean(body.city), state: clean(body.state), items,
     shipping: 0,
     paymentStatus: source === "website" ? "pending" : clean(body.paymentStatus) === "paid" ? "paid" : "pending",
-    note: clean(body.note),
+    note: source !== "website" && clean(body.paymentStatus) === "cod" ? `[COD] ${clean(body.note)}` : clean(body.note),
   };
 }
 
