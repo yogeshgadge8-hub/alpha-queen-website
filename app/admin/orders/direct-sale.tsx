@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
 type Product = { id: number; name: string; price: number };
 
@@ -42,8 +42,9 @@ export function DirectSale({ onSaved }: { onSaved: () => Promise<void> }) {
     } catch (error) { setStatus((error as Error).message); }
     finally { setBusy(false); }
   };
-  return <details className="no-print" onToggle={(e) => { if (e.currentTarget.open) void load(); }}>
-    <summary>Direct Sale / Hand Delivery</summary>
+  useEffect(() => { void load(); }, []);
+
+  return <section className="no-print" aria-label="Direct Sale / Hand Delivery">
     <form className="social-order-form" onSubmit={save}>
       <div className="orders-title"><small>IN-PERSON SALE · MAHARASHTRA</small><h2>Direct Sale</h2><p>Record a completed cash or direct UPI sale. No courier or payment link.</p></div>
       <div className="order-form-grid">
@@ -66,5 +67,5 @@ export function DirectSale({ onSaved }: { onSaved: () => Promise<void> }) {
       <button className="primary" disabled={busy || !products.length}>{busy ? "Saving…" : "Save direct sale"}</button>
       {status && <p role="status">{status}</p>}
     </form>
-  </details>;
+  </section>;
 }
