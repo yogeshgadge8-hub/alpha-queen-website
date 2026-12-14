@@ -110,7 +110,8 @@ function ProductVisual({ product, large = false, state }: { product: Product; la
   const primary = productCover(product.id);
   const images = primary ? [primary, ...photos] : photos;
   const [slide, setSlide] = useState(0);
-  const hasCover = !primary && isComboOffer(product.category) && (images.length === 2 || images.length === 4);
+  // Hair & Bath's first catalog photo is already the complete studio cover.
+  const hasCover = product.id !== 16 && !primary && isComboOffer(product.category) && (images.length === 2 || images.length === 4);
   const cover = hasCover ? <div className={`combo-photo-cover${images.length === 2 ? " combo-photo-cover--pair" : ""}`} role="img" aria-label={`${product.name}: all ${images.length} products`}>{images.map((photo) => <span className="combo-photo-tile" key={photo.id}><img src={photo.url} alt="" /></span>)}</div> : null;
   const count = images.length + Number(hasCover);
   const active = slide % Math.max(count, 1);
