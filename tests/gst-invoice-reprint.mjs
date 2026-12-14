@@ -19,6 +19,7 @@ globalThis.invoiceTestDb = {
     })]
     : sql.includes("FROM store_products")
     ? [[{ id: 3, name: "Hair Oil", price: 499, old_price: 549 }, { id: 11, name: "Shampoo", price: 499 },
+      { id: 10, name: "Multani Mitti Soap Pack of 3", price: 299, old_price: 360 },
       { id: 2, name: "Face Wash", price: 299 }, { id: 7, name: "Moisturizing Lotion", price: 349 },
       { id: 8, name: "Skin Up Serum", price: 599 }, { id: 9, name: "De Pigment Serum", price: 599 },
       { id: 12, name: "Sunscreen", price: 449 }].filter(row => args.includes(row.id))]
@@ -216,6 +217,18 @@ if (!pool) {
     assert.ok(skinHtml.includes(`<dt>Paid total</dt><dd>₹${price.toFixed(2)}</dd>`));
     assert.equal(await (await print(order.id)).text(), skinHtml);
   }
+  order.id = "AQ-HAIR-BATH-000016";
+  order.total = 1111;
+  order.items_json = JSON.stringify([{ id: "16", name: "Hair & Bath Value Combo", qty: 1, price: 1111 }]);
+  const hairBath = await print(order.id);
+  assert.equal(hairBath.status, 200);
+  const hairBathHtml = await hairBath.text();
+  for (const hsn of ["33051090", "33059011", "34011110"]) assert.ok(hairBathHtml.includes("HSN " + hsn));
+  assert.equal((hairBathHtml.split("<td>5%</td>").length - 1), 3);
+  for (const [label, value] of [["Before discount", "₹1297.00"], ["Discount", "−₹186.00"], ["Taxable", "₹1058.10"], ["Total GST", "₹52.90"], ["Paid total", "₹1111.00"]]) {
+    assert.ok(hairBathHtml.includes(`<dt>${label}</dt><dd>${value}</dd>`), label);
+  }
+  assert.equal(await (await print(order.id)).text(), hairBathHtml);
   const batch = (ids) => POST(new Request("https://example.test/api/admin/gst-invoice", {
     method: "POST", headers: { "sec-fetch-site": "same-origin" },
     body: new URLSearchParams([["mode", "batch"], ...ids.map(id => ["orderIds", id])]),

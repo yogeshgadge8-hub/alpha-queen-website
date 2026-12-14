@@ -14,6 +14,7 @@ export const quotationGst = {
 export type SaleTax = { hsn: string; rate: number };
 export const comboMembers: Readonly<Record<string, readonly number[] | undefined>> = {
   "13": [9, 7, 12, 2], "14": [8, 7, 12, 2], "15": [3, 11],
+  "16": [11, 3, 10], // SKU 10 already contains three 100 g soap bars.
 };
 export const enabledSaleTax = {
   "2": { hsn: "340130", rate: 18 },
