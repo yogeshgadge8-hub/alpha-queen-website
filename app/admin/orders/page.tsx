@@ -157,6 +157,7 @@ export default function OrdersPage() {
             <label>Daily orders <input type="date" name="date" defaultValue={new Intl.DateTimeFormat("en-CA", {timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(lastUpdated ?? new Date())} required /></label>
             <button type="submit" name="mode" value="preview">Preview daily orders</button>
             <button type="submit" name="mode" value="download">Download Daily Orders PDF</button>
+            <button type="submit" formAction="/api/admin/gst-invoice">Daily GST invoices — Save as PDF</button>
           </form>
           <div className="orders-toolbar no-print">
             <div><small>ORDER DESK</small><h2>Order list</h2><p>{visibleOrders.length} order{visibleOrders.length === 1 ? "" : "s"} · {filterNames[filter]}{lastUpdated ? ` · Updated ${lastUpdated.toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" })} IST` : ""}</p></div>
