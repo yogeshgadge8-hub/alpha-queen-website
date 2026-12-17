@@ -13,7 +13,9 @@ type Pixel = ((...args: unknown[]) => void) & {
   push?: Pixel;
 };
 
-let tracked = false;
+let initialized = false;
+let viewed = false;
+const purchases = new Set<string>();
 let fallbackChoice = "";
 const subscribe = (notify: () => void) => {
   window.addEventListener("aq-meta-choice", notify);
@@ -32,11 +34,37 @@ const setChoice = (choice: string) => {
   window.dispatchEvent(new Event("aq-meta-choice"));
 };
 
-function trackPageView() {
-  if (tracked || location.pathname !== "/products/hair-bath-value-combo-16") return;
+export function trackMeta(
+  event: "PageView" | "AddToCart" | "InitiateCheckout" | "Purchase",
+  data?: { value: number; currency: "INR" },
+  paymentReference?: string,
+) {
+  if (readChoice() !== "yes") return;
+  if (event === "PageView" && viewed) return;
+  const productPage = /^\/products\/[a-z0-9-]+$/.test(location.pathname);
+  const checkout = location.pathname === "/checkout";
+  if (event === "PageView" && location.pathname !== "/products/hair-bath-value-combo-16") return;
+  if (event === "AddToCart" && !productPage) return;
+  if ((event === "InitiateCheckout" || event === "Purchase") && !checkout) return;
+  if (data && (!Number.isFinite(data.value) || data.value <= 0)) return;
   // The Pixel includes the page URL. Do not load it on URLs containing other inputs.
   const safeKeys = new Set(["fbclid", "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"]);
+  if (checkout) { safeKeys.add("items"); safeKeys.add("from"); }
   if (location.hash || [...new URLSearchParams(location.search).keys()].some((name) => !safeKeys.has(name))) return;
+  if (checkout) {
+    const params = new URLSearchParams(location.search);
+    if (!/^(?:\d+(?:,\d+)*)?$/.test(params.get("items") ?? "")) return;
+    if (params.has("from") && params.get("from") !== "cart") return;
+  }
+  if (event === "Purchase") {
+    if (!paymentReference || purchases.has(paymentReference)) return;
+    try {
+      const purchaseKey = "aq_meta_purchase:" + paymentReference;
+      if (sessionStorage.getItem(purchaseKey)) return;
+      sessionStorage.setItem(purchaseKey, "1");
+    } catch { /* In-memory deduplication remains available. */ }
+    purchases.add(paymentReference);
+  }
   const w = window as Window & { fbq?: Pixel; _fbq?: Pixel };
   if (!w.fbq) {
     const fbq: Pixel = (...args) => {
@@ -53,10 +81,13 @@ function trackPageView() {
     script.src = "https://connect.facebook.net/en_US/fbevents.js";
     document.head.appendChild(script);
   }
-  tracked = true;
-  w.fbq("set", "autoConfig", false, pixelId);
-  w.fbq("init", pixelId);
-  w.fbq("trackSingle", pixelId, "PageView");
+  if (!initialized) {
+    initialized = true;
+    w.fbq("set", "autoConfig", false, pixelId);
+    w.fbq("init", pixelId);
+  }
+  if (event === "PageView") viewed = true;
+  w.fbq("trackSingle", pixelId, event, data ?? {});
 }
 
 export default function MetaLandingPixel() {
@@ -64,14 +95,14 @@ export default function MetaLandingPixel() {
   useEffect(() => {
     const w = window as Window & { fbq?: Pixel };
     if (choice === "yes") {
-      if (tracked) w.fbq?.("consent", "grant");
-      else trackPageView();
-    } else if (tracked) w.fbq?.("consent", "revoke");
+      if (initialized) w.fbq?.("consent", "grant");
+      trackMeta("PageView");
+    } else if (initialized) w.fbq?.("consent", "revoke");
   }, [choice]);
   if (choice === null) return null;
   return choice ? <button type="button" className={styles.preferences} onClick={() => setChoice("")}>Ad privacy choices</button> :
     <aside className={styles.notice} aria-label="Ad measurement preferences">
-      <p>Allow Meta to receive this product page visit and browser information to measure our ads? This is optional and does not affect shopping.</p>
+      <p>Allow Meta to measure ad performance using this product visit, cart and checkout activity, order value and browser information? This is optional and does not affect shopping.</p>
       <button type="button" onClick={() => setChoice("no")}>No thanks</button>{" "}
       <button type="button" onClick={() => setChoice("yes")}>Allow ad measurement</button>
     </aside>;

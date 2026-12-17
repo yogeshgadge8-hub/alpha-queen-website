@@ -9,6 +9,7 @@ import { customerLanguageEnabled, customerLocales, resolveCustomerLocale, storef
 import { customerMessage } from "@/lib/customer-messages";
 import { productCareMessages } from "@/lib/product-care-messages";
 import { getStorefrontProductCopy } from "@/lib/storefront-product-copy";
+import { trackMeta } from "./meta-landing-pixel";
 
 const visibleCategories = categories.filter((item) => isStorefrontCategory(item.name));
 const announcementMessages = ["Prepaid orders only", "Launch offer: QUEEN15", "Free shipping on all orders", "Secure checkout"];
@@ -316,6 +317,7 @@ export default function Storefront({ detail }: { detail?: { product: Product; in
     const alreadyInCart = cart.filter((id) => id === product.id).length;
     if (!state || state.stock <= alreadyInCart) { setToast(state?.stock ? `Only ${state.stock} unit(s) available` : `${product.name} is out of stock`); setTimeout(() => setToast(""), 2200); return; }
     setCart((items) => items.length < 100 && items.filter((id) => id === product.id).length < state.stock ? [...items, product.id] : items);
+    trackMeta("AddToCart", { value: product.price, currency: "INR" });
     setWishlistOpen(false);
     setCartOpen(true);
     setToast(`${product.name} added to your bag`);

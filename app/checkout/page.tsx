@@ -8,6 +8,7 @@ import { isStorefrontCategory, products, type Product } from "@/lib/catalog";
 import { productCover } from "@/lib/product-cover";
 import { guestCartKey, readGuestCart } from "@/lib/guest-cart";
 import { whatsAppOrderHelp } from "@/lib/order-support";
+import { trackMeta } from "../meta-landing-pixel";
 
 type CheckoutCatalog = { products?: Product[]; catalog?: { productId: number; stock: number; media?: { type: string; url: string }[] }[] };
 
@@ -144,17 +145,18 @@ export default function CheckoutPage() {
         modal: { ondismiss: () => { if (!verifying) setSubmitting(false); } },
         handler: (payment) => {
           verifying = true;
-          void verifyPayment(payment, reference);
+          void verifyPayment(payment, reference, !gateway.testMode && currency === "INR" ? amount : 0);
         },
       });
       checkout.open();
+      if (!gateway.testMode && currency === "INR") trackMeta("InitiateCheckout", { value: amount / 100, currency: "INR" });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to start payment");
       setSubmitting(false);
     }
   };
 
-  async function verifyPayment(payment: PaymentResult, reference: string) {
+  async function verifyPayment(payment: PaymentResult, reference: string, amount: number) {
     let result: typeof paymentState = "pending";
     for (let attempt = 0; attempt < 4; attempt++) {
       try {
@@ -171,7 +173,10 @@ export default function CheckoutPage() {
       if (attempt < 3) await new Promise((resolve) => window.setTimeout(resolve, 1800));
     }
     setPaymentState(result);
-    if (result !== "pending") clearPurchasedCart();
+    if (result !== "pending") {
+      clearPurchasedCart();
+      if (amount > 0) trackMeta("Purchase", { value: amount / 100, currency: "INR" }, reference);
+    }
     setOrderId(reference);
     setSubmitting(false);
   }
