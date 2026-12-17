@@ -155,10 +155,13 @@ export async function createOrder(input: OrderInput, createGatewayOrder?: (id: s
   return { ...input, id, status: initialStatus, subtotal, shipping, total, createdAt: createdAt.toISOString() };
 }
 
-export async function listOrders(): Promise<OrderRecord[]> {
+export async function listOrders(day?: string): Promise<OrderRecord[]> {
   await ensureSchema();
   const [rows] = await database().query<(OrderRow & { customer_email: string | null })[]>(
-    "SELECT o.*, m.recipient AS customer_email FROM orders o LEFT JOIN order_confirmation_mail m ON m.order_id = o.id ORDER BY o.created_at DESC LIMIT 500",
+    day
+      ? "SELECT o.*, m.recipient AS customer_email FROM orders o LEFT JOIN order_confirmation_mail m ON m.order_id = o.id WHERE o.created_at >= DATE_SUB(?, INTERVAL 1 DAY) AND o.created_at < DATE_ADD(?, INTERVAL 2 DAY) ORDER BY o.created_at DESC, o.id DESC"
+      : "SELECT o.*, m.recipient AS customer_email FROM orders o LEFT JOIN order_confirmation_mail m ON m.order_id = o.id ORDER BY o.created_at DESC LIMIT 500",
+    day ? [day, day] : [],
   );
   return rows.map((row) => ({
     id: row.id, source: row.source, status: row.status, customerName: row.customer_name, mobile: row.mobile,

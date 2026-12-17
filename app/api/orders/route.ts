@@ -6,6 +6,7 @@ import { readCart } from "@/lib/whatsapp-cart";
 import { createOrderBrowserToken, orderBrowserHash, orderBrowserToken, setOrderBrowserCookie } from "@/lib/order-view";
 import { after, NextResponse } from "next/server";
 import { deliverPlacedOrderEmail } from "@/lib/order-mail";
+import { reportRange, salesDay } from "@/lib/sales-report";
 
 export const dynamic = "force-dynamic";
 
@@ -13,10 +14,15 @@ async function adminOnly() {
   return (await currentAdmin()) ? null : Response.json({ error: "Admin login required" }, { status: 401 });
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   const user = await currentOrderUser();
   if (!user) return Response.json({error:"Admin login required"},{status:401});
-  try { return Response.json({ orders: (await listOrders()).map(order => ({
+  const day = new URL(request.url).searchParams.get("date");
+  if (day !== null) {
+    try { reportRange(new URLSearchParams({ period: "custom", from: day, to: day })); }
+    catch { return Response.json({ error: "Select a valid order date." }, { status: 400 }); }
+  }
+  try { return Response.json({ orders: (await listOrders(day ?? undefined)).filter(order => day === null || salesDay(new Date(order.createdAt)) === day).map(order => ({
     ...order, note: user.worker ? (order.note?.startsWith("[COD] ") ? "[COD] " : "") : order.note,
     paymentPath: !user.worker && order.source === "direct" && order.paymentStatus === "pending" &&
       order.note?.startsWith("Payment: Razorpay.") && Date.now() - Date.parse(order.createdAt) <= 86400000

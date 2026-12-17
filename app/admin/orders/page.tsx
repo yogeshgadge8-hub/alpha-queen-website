@@ -5,6 +5,7 @@ import { flushSync } from "react-dom";
 import { Code128Barcode } from "./code128-barcode";
 import { GstInvoiceBatch, ParcelPrint, PrintOrderReceipt } from "./parcel-print";
 import { DirectPaymentLink, DirectSale } from "./direct-sale";
+import { salesDay } from "@/lib/sales-report";
 
 type OrderItem = { id: string; name: string; qty: number; price: number };
 type Order = {
@@ -31,6 +32,8 @@ export default function OrdersPage() {
   const [deletingId, setDeletingId] = useState("");
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("today");
+  const [selectedDate, setSelectedDate] = useState("");
+  const [datedOrders, setDatedOrders] = useState<{ day: string; orders: Order[]; error?: string } | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
   const loadOrders = useCallback(async () => {
@@ -47,14 +50,36 @@ export default function OrdersPage() {
     window.addEventListener("focus", refreshOnFocus);
     return () => { window.clearInterval(timer); window.removeEventListener("focus", refreshOnFocus); };
   }, [loadOrders]);
+  const todayDate = salesDay(lastUpdated ?? new Date());
+  const reportDate = selectedDate || todayDate;
+  const activeDate = filter === "date" ? reportDate : "";
+  useEffect(() => {
+    if (!activeDate) return;
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const response = await fetch(`/api/orders?date=${encodeURIComponent(activeDate)}`, { cache: "no-store", signal: controller.signal });
+        const data = await response.json() as { orders?: Order[]; error?: string };
+        if (!response.ok) throw new Error(data.error || "Unable to load orders for this date");
+        if (!controller.signal.aborted) setDatedOrders({ day: activeDate, orders: data.orders ?? [] });
+      } catch (caught) {
+        if (!controller.signal.aborted) setDatedOrders({ day: activeDate, orders: [], error: caught instanceof Error ? caught.message : "Unable to load orders for this date" });
+      }
+    })();
+    return () => controller.abort();
+  }, [activeDate, lastUpdated]);
   const localDay = indiaDate.format(lastUpdated ?? new Date());
   const todayOrders = useMemo(() => orders.filter((order) => indiaDate.format(new Date(order.createdAt)) === localDay), [orders, localDay]);
   const paymentPending = useMemo(() => orders.filter(pendingPayment), [orders]);
   const dispatchPending = useMemo(() => orders.filter(awaitingDispatch), [orders]);
-  const visibleOrders = filter === "today" ? todayOrders : filter === "pending" ? paymentPending : filter === "dispatch" ? dispatchPending : filter === "all" ? orders : orders.filter((order) => order.source === filter);
+  const dateResult = datedOrders?.day === activeDate ? datedOrders : null;
+  const visibleOrders = filter === "date" ? dateResult?.orders ?? [] : filter === "today" ? todayOrders : filter === "pending" ? paymentPending : filter === "dispatch" ? dispatchPending : filter === "all" ? orders : orders.filter((order) => order.source === filter);
+  const viewLoading = filter === "date" ? !dateResult : loading;
+  const viewError = filter === "date" ? dateResult?.error : error;
+  const viewName = filter === "date" ? indiaDate.format(new Date(reportDate + "T00:00:00+05:30")) + " (IST) · All channels" : filterNames[filter];
   const printToday = () => {
     if (!todayOrders.length) return;
-    flushSync(() => setFilter("today"));
+    flushSync(() => { setFilter("today"); setSelectedDate(""); });
     window.print();
   };
   const todayPaid = todayOrders.filter((order) => order.paymentStatus === "paid" && order.status !== "cancelled").reduce((sum, order) => sum + order.total, 0);
@@ -154,25 +179,25 @@ export default function OrdersPage() {
             <div><small>AWAITING DISPATCH · ALL DATES</small><b>{loading ? "—" : dispatchPending.length}</b></div>
           </div>
           <form className="no-print order-filters daily-orders-tools" action="/api/admin/daily-orders" method="get" target="_blank" rel="noopener">
-            <label>Daily orders <input type="date" name="date" defaultValue={new Intl.DateTimeFormat("en-CA", {timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(lastUpdated ?? new Date())} required /></label>
+            <label>Daily orders <input type="date" name="date" value={reportDate} max={todayDate} onChange={(event) => { const day = event.target.value; if (!day || !event.target.validity.valid) return; setDatedOrders(null); setSelectedDate(day); setFilter("date"); }} required /></label>
             <button type="submit" name="mode" value="preview">Preview daily orders</button>
             <button type="submit" name="mode" value="download">Download Daily Orders PDF</button>
             <button type="submit" formAction="/api/admin/gst-invoice">Daily GST invoices — Save as PDF</button>
           </form>
           <div className="orders-toolbar no-print">
-            <div><small>ORDER DESK</small><h2>Order list</h2><p>{visibleOrders.length} order{visibleOrders.length === 1 ? "" : "s"} · {filterNames[filter]}{lastUpdated ? ` · Updated ${lastUpdated.toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" })} IST` : ""}</p></div>
+            <div><small>ORDER DESK</small><h2>Order list</h2><p>{viewLoading ? "Loading…" : viewError ? "Orders unavailable" : `${visibleOrders.length} order${visibleOrders.length === 1 ? "" : "s"}`} · {viewName}{lastUpdated ? ` · Updated ${lastUpdated.toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" })} IST` : ""}</p></div>
             <div className="order-filters">
               <button type="button" className="print-button" onClick={printToday} disabled={loading || Boolean(error) || !todayOrders.length}>Print today&apos;s orders (A4)</button>
-              {["today", "dispatch", "pending", "all", "website", "whatsapp", "instagram", "direct"].map((value) => <button key={value} type="button" className={filter === value ? "active" : ""} aria-pressed={filter === value} onClick={() => setFilter(value)}>{filterNames[value]}</button>)}
+              {["today", "dispatch", "pending", "all", "website", "whatsapp", "instagram", "direct"].map((value) => <button key={value} type="button" className={filter === value ? "active" : ""} aria-pressed={filter === value} onClick={() => { setFilter(value); if (value === "today") setSelectedDate(""); }}>{filterNames[value]}</button>)}
               <button type="button" onClick={() => void loadOrders()} disabled={refreshing}>{refreshing ? "Refreshing…" : "Refresh now"}</button>
-              {filter !== "today" && <button type="button" className="print-button" disabled={loading || Boolean(error) || !visibleOrders.length} onClick={() => window.print()}>Print this list (A4)</button>}
+              {filter !== "today" && <button type="button" className="print-button" disabled={viewLoading || Boolean(viewError) || !visibleOrders.length} onClick={() => window.print()}>Print this list (A4)</button>}
             </div>
           </div>
           <p className="order-print-help no-print">For dispatch, choose Awaiting dispatch, then Print this list. This excludes unpaid, shipped and cancelled orders.</p>
           <GstInvoiceBatch orders={orders} />
           <ParcelPrint orders={visibleOrders.filter(awaitingDispatch)} />
-          {loading ? <div className="orders-empty">Loading orders…</div> : visibleOrders.length === 0 ? <div className="orders-empty"><b>No orders in this view</b><span>Choose another filter or refresh the list.</span></div> : <div className="order-cards screen-order-cards">{visibleOrders.map((order) => <article className="order-card" key={order.id}><div className="order-card-head"><div><small>{new Date(order.createdAt).toLocaleString("en-IN")}</small><h3>{order.id}</h3></div><Code128Barcode value={order.id} className="screen-order-barcode" /><span className={`source source--${order.source}`}>{order.source}</span></div><div className="order-customer"><div><small>CUSTOMER</small><b>{order.customerName}</b>{order.mobile && <a href={`tel:+91${order.mobile}`}>+91 {order.mobile}</a>}{order.customerEmail && <a href={`mailto:${order.customerEmail}`}>{order.customerEmail}</a>}</div><div><small>{order.source === "direct" ? "BILLING ADDRESS" : "DELIVERY ADDRESS"}</small><p>{order.addressLine1}, {order.addressLine2}{order.landmark ? `, ${order.landmark}` : ""}<br />{order.city}, {order.state} — {order.pincode}</p></div></div><div className="order-items">{order.items.map((item, index) => <div key={`${item.id}-${index}`}><span>{item.qty} × {item.name}</span><b>₹{item.qty * item.price}</b></div>)}{order.source !== "direct" && <div><span>Shipping</span><b>{order.shipping ? `₹${order.shipping}` : "FREE"}</b></div>}<div className="order-total"><span>Total</span><b>₹{order.total}</b></div></div><div className="order-card-foot"><span className={order.paymentStatus === "paid" ? "paid" : "pending"}>{order.status === "cancelled" ? "cancelled" : order.paymentStatus}</span><div className="order-actions no-print">{order.paymentStatus === "paid" && order.status !== "cancelled" && (order.source !== "direct" || order.status === "delivered") && <PrintOrderReceipt order={order} />}{order.source === "direct" && order.paymentStatus === "paid" && order.status === "confirmed" && <button type="button" disabled={deletingId === order.id} onClick={() => void handover(order)}>Mark handed over</button>}{order.paymentPath && <DirectPaymentLink path={order.paymentPath} />}{order.source !== "direct" && order.paymentStatus === "pending" && <button onClick={() => void confirmPayment(order.id)}>Mark paid & confirm</button>}{order.source === "direct" && order.status === "delivered" && !order.note.startsWith("Payment: Razorpay.") && <button type="button" className="delete-order-button" disabled={deletingId === order.id} onClick={() => void cancelMistakenSale(order)}>{deletingId === order.id ? "Cancelling…" : "Cancel mistaken sale"}</button>}{order.source !== "direct" && <><button className="delete-order-button" disabled={deletingId === order.id} onClick={() => void removeOrder(order)}>{deletingId === order.id ? "Deleting…" : "Delete dummy"}</button><label><small>STATUS</small><select value={order.status} onChange={(event) => void changeStatus(order.id, event.target.value)}>{["new", "confirmed", "packed", "shipped", "delivered", "cancelled"].map((status) => <option value={status} key={status}>{status}</option>)}</select></label></>}</div></div>{order.note && <p className="order-note">Note: {order.note}</p>}</article>)}</div>}
-          {visibleOrders.length > 0 && <section className="print-order-sheet" aria-hidden="true"><header><div><b>ALPHA QUEEN</b><span>ORDER LIST</span></div><p>{filterNames[filter]} · {visibleOrders.length} orders<br />Printed {new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}</p></header><table><thead><tr><th>Order / barcode</th><th>Customer</th><th>Delivery address</th><th>Items</th><th>Amount / status</th></tr></thead><tbody>{visibleOrders.map((order) => <tr key={`print-${order.id}`}><td><Code128Barcode value={order.id} className="print-order-barcode" /><span>{new Date(order.createdAt).toLocaleString("en-IN")}</span><em>{order.source}</em></td><td><b>{order.customerName}</b><span>+91 {order.mobile}</span></td><td>{order.addressLine1}, {order.addressLine2}{order.landmark ? `, ${order.landmark}` : ""}, {order.city}, {order.state} — <b>{order.pincode}</b></td><td>{order.items.map((item, index) => <span key={`print-${item.id}-${index}`}>{item.qty} × {item.name}</span>)}</td><td><b>₹{order.total}</b><span>Shipping: {order.shipping ? `₹${order.shipping}` : "FREE"}</span><em>{order.paymentStatus} · {order.status}</em></td></tr>)}</tbody></table><footer>No COD · Prepaid orders only · alphaqueenofficial.com</footer></section>}
+          {viewLoading ? <div className="orders-empty">Loading orders…</div> : viewError ? <div className="orders-empty" role="alert"><b>Unable to load orders</b><span>{viewError}</span></div> : visibleOrders.length === 0 ? <div className="orders-empty"><b>No orders in this view</b><span>{filter === "date" ? "No orders were received on this date." : "Choose another filter or refresh the list."}</span></div> : <div className="order-cards screen-order-cards">{visibleOrders.map((order) => <article className="order-card" key={order.id}><div className="order-card-head"><div><small>{new Date(order.createdAt).toLocaleString("en-IN")}</small><h3>{order.id}</h3></div><Code128Barcode value={order.id} className="screen-order-barcode" /><span className={`source source--${order.source}`}>{order.source}</span></div><div className="order-customer"><div><small>CUSTOMER</small><b>{order.customerName}</b>{order.mobile && <a href={`tel:+91${order.mobile}`}>+91 {order.mobile}</a>}{order.customerEmail && <a href={`mailto:${order.customerEmail}`}>{order.customerEmail}</a>}</div><div><small>{order.source === "direct" ? "BILLING ADDRESS" : "DELIVERY ADDRESS"}</small><p>{order.addressLine1}, {order.addressLine2}{order.landmark ? `, ${order.landmark}` : ""}<br />{order.city}, {order.state} — {order.pincode}</p></div></div><div className="order-items">{order.items.map((item, index) => <div key={`${item.id}-${index}`}><span>{item.qty} × {item.name}</span><b>₹{item.qty * item.price}</b></div>)}{order.source !== "direct" && <div><span>Shipping</span><b>{order.shipping ? `₹${order.shipping}` : "FREE"}</b></div>}<div className="order-total"><span>Total</span><b>₹{order.total}</b></div></div><div className="order-card-foot"><span className={order.paymentStatus === "paid" ? "paid" : "pending"}>{order.status === "cancelled" ? "cancelled" : order.paymentStatus}</span><div className="order-actions no-print">{order.paymentStatus === "paid" && order.status !== "cancelled" && (order.source !== "direct" || order.status === "delivered") && <PrintOrderReceipt order={order} />}{order.source === "direct" && order.paymentStatus === "paid" && order.status === "confirmed" && <button type="button" disabled={deletingId === order.id} onClick={() => void handover(order)}>Mark handed over</button>}{order.paymentPath && <DirectPaymentLink path={order.paymentPath} />}{order.source !== "direct" && order.paymentStatus === "pending" && <button onClick={() => void confirmPayment(order.id)}>Mark paid & confirm</button>}{order.source === "direct" && order.status === "delivered" && !order.note.startsWith("Payment: Razorpay.") && <button type="button" className="delete-order-button" disabled={deletingId === order.id} onClick={() => void cancelMistakenSale(order)}>{deletingId === order.id ? "Cancelling…" : "Cancel mistaken sale"}</button>}{order.source !== "direct" && <><button className="delete-order-button" disabled={deletingId === order.id} onClick={() => void removeOrder(order)}>{deletingId === order.id ? "Deleting…" : "Delete dummy"}</button><label><small>STATUS</small><select value={order.status} onChange={(event) => void changeStatus(order.id, event.target.value)}>{["new", "confirmed", "packed", "shipped", "delivered", "cancelled"].map((status) => <option value={status} key={status}>{status}</option>)}</select></label></>}</div></div>{order.note && <p className="order-note">Note: {order.note}</p>}</article>)}</div>}
+          {visibleOrders.length > 0 && <section className="print-order-sheet" aria-hidden="true"><header><div><b>ALPHA QUEEN</b><span>ORDER LIST</span></div><p>{viewName} · {visibleOrders.length} orders<br />Printed {new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}</p></header><table><thead><tr><th>Order / barcode</th><th>Customer</th><th>Delivery address</th><th>Items</th><th>Amount / status</th></tr></thead><tbody>{visibleOrders.map((order) => <tr key={`print-${order.id}`}><td><Code128Barcode value={order.id} className="print-order-barcode" /><span>{new Date(order.createdAt).toLocaleString("en-IN")}</span><em>{order.source}</em></td><td><b>{order.customerName}</b><span>+91 {order.mobile}</span></td><td>{order.addressLine1}, {order.addressLine2}{order.landmark ? `, ${order.landmark}` : ""}, {order.city}, {order.state} — <b>{order.pincode}</b></td><td>{order.items.map((item, index) => <span key={`print-${item.id}-${index}`}>{item.qty} × {item.name}</span>)}</td><td><b>₹{order.total}</b><span>Shipping: {order.shipping ? `₹${order.shipping}` : "FREE"}</span><em>{order.paymentStatus} · {order.status}</em></td></tr>)}</tbody></table><footer>No COD · Prepaid orders only · alphaqueenofficial.com</footer></section>}
         </section>
       </section>
     </main>
