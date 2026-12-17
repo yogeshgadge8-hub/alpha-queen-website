@@ -5,6 +5,7 @@ import { publicCatalogSnapshot } from "@/db/catalog-state";
 import { productIdFromSegment, productPath } from "@/lib/catalog";
 import { productCover } from "@/lib/product-cover";
 import Storefront from "../../storefront";
+import MetaLandingPixel from "../../meta-landing-pixel";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ video?: string | string[] }> };
 const site = new URL("https://alphaqueenofficial.com");
@@ -62,5 +63,5 @@ export default async function ProductSharePage({ params, searchParams }: Props) 
     offers: { "@type": "Offer", url, priceCurrency: "INR", price: product.price,
       availability: inventory.stock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock" },
   } : null;
-  return <>{structuredData && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }} />}{product.id === 15 && <style>{`.product-media-column video[src="/videos/hair-care-combo-1080x1920.mp4"]{width:min(100%,360px);height:auto;max-height:none;aspect-ratio:9/16;margin:1rem auto 0;background:transparent;object-fit:contain}`}</style>}<Storefront detail={{ product, inventory, videoId }} /></>;
+  return <>{structuredData && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }} />}{product.id === 15 && <style>{`.product-media-column video[src="/videos/hair-care-combo-1080x1920.mp4"]{width:min(100%,360px);height:auto;max-height:none;aspect-ratio:9/16;margin:1rem auto 0;background:transparent;object-fit:contain}`}</style>}<Storefront detail={{ product, inventory, videoId }} />{productPath(product) === "/products/hair-bath-value-combo-16" && <MetaLandingPixel />}</>;
 }
