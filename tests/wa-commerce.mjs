@@ -24,6 +24,7 @@ modules["@/db/catalog-state"]={publicCatalogSnapshot:async()=>({products,catalog
   productId:p.id,stock:4,media:[{type:"image",url:"/image"+p.id}]}))})};
 modules["@/lib/catalog"]={productPath:p=>"/p/"+p.id};
 const feed = await (await load("@/app/api/meta/catalog.csv/route").GET()).text();
+for (const product of products) assert.ok(feed.includes("https://alphaqueenofficial.com/whatsapp/cart?items="+product.id+'"'));
 for(const photo of ["de-pigment-combo-cover.jpg","skin-up-combo-cover.jpg","hair-oil-shampoo-combo-cover.jpg","image16","image99"]) assert.ok(feed.includes(photo));
 const prompts = new Map(), orders = new Map(), sent = [];
 modules["@/db/mysql"]={ensureSchema:async()=>{},database:()=>({execute:async(sql,args)=>{

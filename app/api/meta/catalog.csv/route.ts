@@ -1,5 +1,4 @@
 import { publicCatalogSnapshot } from "@/db/catalog-state";
-import { productPath } from "@/lib/catalog";
 import { productCover } from "@/lib/product-cover";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +18,7 @@ export async function GET() {
     rows.push(csv([product.id, product.name.slice(0,200),
       (product.description || product.subtitle || product.name).slice(0,9999),
       record.stock > 0 ? "in stock" : "out of stock", "new", product.price.toFixed(2) + " INR",
-      new URL(productPath(product), origin).href, photo.href, "ALPHA QUEEN"]));
+      origin + "/whatsapp/cart?items=" + product.id, photo.href, "ALPHA QUEEN"]));
   }
   if (rows.length === 1) return new Response(null, {status:503});
   return new Response(rows.join("\r\n")+"\r\n", { headers: {
