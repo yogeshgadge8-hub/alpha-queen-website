@@ -5,6 +5,7 @@ import { publicCatalogSnapshot } from "@/db/catalog-state";
 import { razorpayConfig, validSignature } from "@/lib/razorpay";
 import { issueCart, parseCart, parseCatalogOrder, type SocialChannel } from "@/lib/whatsapp-cart";
 import { interpretShoppingMessage } from "@/lib/whatsapp-ai";
+import { productPath } from "@/lib/catalog";
 
 function config(source: SocialChannel) {
   const prefix = source === "instagram" ? "INSTAGRAM" : "WHATSAPP";
@@ -35,8 +36,30 @@ export function verifySocialWebhook(request: Request, source: SocialChannel) {
   return new Response(challenge);
 }
 
-type Message = { id: string; from: string; timestamp: string; type: string; text?: { body?: string }; order?: unknown };
+type Message = { id: string; from: string; timestamp: string; type: string; text?: { body?: string }; order?: unknown; comment?: { id: string; mediaId: string } };
 type Settings = NonNullable<ReturnType<typeof config>>;
+
+async function instagramCommentReply(message: Message, settings: Settings) {
+  if (!message.comment) return null;
+  const url = new URL(`https://${settings.host}/${settings.version}/${message.comment.mediaId}`);
+  url.searchParams.set("fields", "caption");
+  const response = await fetch(url, {
+    headers: { Authorization: `Bearer ${settings.token}` },
+    signal: AbortSignal.timeout(8_000),
+    cache: "no-store",
+  });
+  if (!response.ok) throw new Error("Unable to read Instagram caption");
+  const { caption } = await response.json();
+  if (typeof caption !== "string") return null;
+  const markers = [...caption.matchAll(/(?:^|[\s])#AQ([1-9]\d{0,8}|SHOP)(?=$|[\s.,!?।])/gi)];
+  if (markers.length !== 1) return null;
+  const code = markers[0][1].toUpperCase();
+  if (code === "SHOP") return `Hi! Here is the Alpha Queen store link you requested: ${settings.origin}/#shop`;
+  const { products } = await publicCatalogSnapshot();
+  const product = products.find(({ id }) => id === Number(code));
+  if (!product) return null;
+  return `Hi! Here is the Alpha Queen product link you requested:\n${new URL(productPath(product), settings.origin)}`;
+}
 
 async function reply(message: Message, settings: Settings) {
   const question = message.text?.body?.trim() ?? "";
@@ -103,10 +126,14 @@ async function deliver(message: Message, settings: Settings) {
     WHERE message_hash = ? AND sent_at IS NULL AND lease_until <= UTC_TIMESTAMP(3)`, [hash]);
   if (!claim.affectedRows) return false;
   try {
-    const body = await reply(message, settings);
+    const body = message.comment ? await instagramCommentReply(message, settings) : await reply(message, settings);
+    if (!body) {
+      await db.execute("UPDATE whatsapp_deliveries SET sent_at = UTC_TIMESTAMP(3) WHERE message_hash = ?", [hash]);
+      return true;
+    }
     const isInstagram = settings.source === "instagram";
     const payload = isInstagram
-      ? { recipient: { id: message.from }, message: { text: body } }
+      ? { recipient: message.comment ? { comment_id: message.comment.id } : { id: message.from }, message: { text: body } }
       : { messaging_product: "whatsapp", to: message.from, type: "text", text: { body } };
     const response = await fetch(`https://${settings.host}/${settings.version}/${settings.accountId}/messages`, {
       method: "POST",
@@ -133,19 +160,34 @@ type InstagramEvent = {
   message?: { mid?: string; text?: string; is_echo?: boolean; is_self?: boolean; is_deleted?: boolean };
 };
 
-type InstagramEntry = { id?: string; messaging?: InstagramEvent[]; changes?: { field?: string; value?: InstagramEvent }[] };
+type InstagramComment = {
+  id?: string; text?: string; parent_id?: string; self_ig_scoped_id?: string;
+  from?: { id?: string }; media?: { id?: string; original_media_id?: string };
+};
+type InstagramEntry = { id?: string; time?: number; messaging?: InstagramEvent[]; changes?: { field?: string; value?: InstagramEvent & InstagramComment }[] };
 
 function instagramMessages(entries: InstagramEntry[], accountId: string): Message[] {
   return entries.flatMap((entry) => {
     if (entry.id !== accountId) return [];
     const changes = (entry.changes ?? []).flatMap(({ field, value }) => field === "messages" && value ? [value] : []);
-    return [...(entry.messaging ?? []), ...changes].flatMap((event) => {
+    const comments: Message[] = process.env.INSTAGRAM_COMMENT_LINKS_ENABLED === "true" && Number.isFinite(entry.time)
+      ? (entry.changes ?? []).flatMap(({ field, value }) => {
+        if (field !== "comments" || !value || value.parent_id ||
+            typeof value.text !== "string" || !/^link$/i.test(value.text.trim())) return [];
+        const id = value.id;
+        const from = value.from?.id;
+        const mediaId = value.media?.original_media_id ?? value.media?.id;
+        if (!id || !from || !mediaId || ![id, from, mediaId].every((v) => /^\d{1,30}$/.test(v)) ||
+            from === accountId || from === value.self_ig_scoped_id) return [];
+        return [{ id: `comment:${id}`, from, timestamp: String(entry.time), type: "comment", comment: { id, mediaId } }];
+      }) : [];
+    return [...comments, ...[...(entry.messaging ?? []), ...changes].flatMap((event) => {
     const { sender, recipient, timestamp, message } = event;
     if (recipient?.id !== accountId || !sender?.id || sender.id === accountId ||
         !message?.mid || message.is_echo || message.is_self || message.is_deleted ||
         !message.text || typeof timestamp !== "number" || !Number.isFinite(timestamp)) return [];
       return [{ id: message.mid, from: sender.id, timestamp: String(Math.floor(timestamp / 1000)), type: "text", text: { body: message.text } }];
-    });
+    })];
   });
 }
 
