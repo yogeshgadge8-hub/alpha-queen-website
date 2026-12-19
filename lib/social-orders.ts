@@ -105,14 +105,14 @@ async function reply(message: Message, settings: Settings) {
   const inventory = new Map(catalog.map((product) => [product.productId, product.stock]));
   const available = products.filter((product) => (inventory.get(product.id) ?? 0) > 0 && product.price > 0);
   if (settings.source === "instagram" && /^#?aqshop$/i.test(question)) return `Shop Alpha Queen: ${settings.origin}/#shop`;
-  const instagramProduct = settings.source === "instagram" ? instagramProductMatch(question, products) : undefined;
+  const instagramProduct = isCatalogOrder ? undefined : instagramProductMatch(question, products);
   if (instagramProduct) {
     const productUrl = new URL(productPath(instagramProduct), settings.origin);
     const intro = `${instagramProduct.name}\nView product: ${productUrl}`;
     if (!available.some(({ id }) => id === instagramProduct.id)) return `${intro}\nCurrently out of stock.`;
     if (!razorpayConfig()) return `${intro}\nPrepaid checkout is currently unavailable.`;
     const checkout = new URL("/checkout", settings.origin);
-    checkout.searchParams.set("wa", issueCart([instagramProduct.id], message.id, Number(message.timestamp), settings.cartSecret, "instagram"));
+    checkout.searchParams.set("wa", issueCart([instagramProduct.id], message.id, Number(message.timestamp), settings.cartSecret, settings.source));
     return `${intro}\n\nOrder for ₹${instagramProduct.price}: ${checkout}\nEnter your delivery address and pay securely with Razorpay. Checkout link valid for 24 hours; price and stock are checked at checkout.`;
   }
   if (settings.source === "instagram" && /^#?aq\d+$/i.test(question)) return "That product code is unavailable. Send CATALOG for the current product list.";
