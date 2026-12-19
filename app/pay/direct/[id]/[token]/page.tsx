@@ -8,7 +8,7 @@ export default async function DirectPaymentPage({ params }: { params: Promise<{ 
   const { id, token } = await params;
   const payment = await directPaymentDetails(id, token);
   return <main style={{ maxWidth: 520, margin: "3rem auto", padding: "1rem" }}>
-    <h1>Alpha Queen · Direct Sale</h1>
+    <h1>Alpha Queen · {payment?.whatsapp ? "WhatsApp Order" : "Direct Sale"}</h1>
     {!payment ? <p>This payment link is unavailable. Please contact Alpha Queen.</p> : <>
       <p>Order: {id}</p><p><strong>₹{(payment.amount / 100).toFixed(2)}</strong> · GST included</p>
       {payment.paid ? <p>Payment received. Do not pay again.</p> : payment.expired

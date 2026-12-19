@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { addressOrder, rememberPrompt } from "@/lib/wa-address-order";
 import type { ResultSetHeader } from "mysql2/promise";
 import { database, ensureSchema } from "@/db/mysql";
 import { publicCatalogSnapshot } from "@/db/catalog-state";
@@ -36,7 +37,8 @@ export function verifySocialWebhook(request: Request, source: SocialChannel) {
   return new Response(challenge);
 }
 
-type Message = { id: string; from: string; timestamp: string; type: string; text?: { body?: string }; order?: unknown; comment?: { id: string; mediaId: string } };
+type Message = { id: string; from: string; timestamp: string; type: string; text?: { body?: string }; order?: unknown; comment?: { id: string; mediaId: string };
+  context?: {id?:string}; interactive?: {nfm_reply?: { name?:string; response_json?:unknown }} };
 type Settings = NonNullable<ReturnType<typeof config>>;
 
 const instagramProductNames: Record<number, string[]> = {
@@ -91,6 +93,11 @@ async function instagramCommentReply(message: Message, settings: Settings) {
 }
 
 async function reply(message: Message, settings: Settings) {
+  if (settings.source === "whatsapp" && message.type === "interactive") {
+    const form = message.interactive?.nfm_reply;
+    if (!form || (form.name && form.name !== "address_message")) return null;
+    return addressOrder(settings,message.from,message.context?.id,form.response_json);
+  }
   const question = message.text?.body?.trim() ?? "";
   const isCatalogOrder = settings.source === "whatsapp" && message.type === "order";
   const catalogId = process.env.WHATSAPP_CATALOG_ID;
@@ -106,7 +113,7 @@ async function reply(message: Message, settings: Settings) {
   const available = products.filter((product) => (inventory.get(product.id) ?? 0) > 0 && product.price > 0);
   if (settings.source === "instagram" && /^#?aqshop$/i.test(question)) return `Shop Alpha Queen: ${settings.origin}/#shop`;
   const instagramProduct = isCatalogOrder ? undefined : instagramProductMatch(question, products);
-  if (instagramProduct) {
+  if (instagramProduct && settings.source === "instagram") {
     const productUrl = new URL(productPath(instagramProduct), settings.origin);
     const intro = `${instagramProduct.name}\nView product: ${productUrl}`;
     if (!available.some(({ id }) => id === instagramProduct.id)) return `${intro}\nCurrently out of stock.`;
@@ -116,7 +123,7 @@ async function reply(message: Message, settings: Settings) {
     return `${intro}\n\nOrder for ₹${instagramProduct.price}: ${checkout}\nEnter your delivery address and pay securely with Razorpay. Checkout link valid for 24 hours; price and stock are checked at checkout.`;
   }
   if (settings.source === "instagram" && /^#?aq\d+$/i.test(question)) return "That product code is unavailable. Send CATALOG for the current product list.";
-  const directIds = catalogIds ?? parseCart(settings.source === "instagram"
+  const directIds = catalogIds ?? (instagramProduct ? [instagramProduct.id] : null) ?? parseCart(settings.source === "instagram"
     ? question.replace(/\bAQ(?=\d)/gi, "").replace(/#(?=\d)/g, "") : question);
   const ai = directIds || /^(hi|hello|hey|namaste|नमस्कार|catalog(?:ue)?|list)(?: \d+)?$/iu.test(question)
     ? null : await interpretShoppingMessage(question, available.map(({ id, name }) => ({ id, name })));
@@ -140,6 +147,13 @@ async function reply(message: Message, settings: Settings) {
     url.searchParams.set("wa", issueCart(ids, message.id, Number(message.timestamp), settings.cartSecret, settings.source));
     const cartLines = lines.join("\n");
     const summary = cartLines.length > 240 ? `${ids.length} units. Full cart details at checkout.` : cartLines;
+    if (settings.source === "whatsapp") return {
+      cart: url.searchParams.get("wa")!, total: subtotal, fallback:url.href,
+      interactive: { type:"address_message",
+        body:{text: "Alpha Queen · ₹" + subtotal + " · Free delivery\n" + lines.join("\n").slice(0,700) +
+          "\n\nAdd your address here to place a pending order and receive your Razorpay link. Check the address before submitting."},
+        action:{name:"address_message",parameters:{country:"IN"}} }
+    };
     return `Your Alpha Queen cart\n${summary}\nShipping: FREE\nTotal: ₹${subtotal}\n\nAdd your delivery address and pay securely with Razorpay:\n${url}\n\nThis link is valid for 24 hours. Final price and availability are checked at checkout.`;
   }
   if (/^(?:buy|order|ऑर्डर)\b/iu.test(question)) return "Use product codes and quantities, for example BUY 3x2, 5. Send CATALOG to see product codes.";
@@ -174,17 +188,23 @@ async function deliver(message: Message, settings: Settings) {
       return true;
     }
     const isInstagram = settings.source === "instagram";
-    const payload = isInstagram
+    const prompt = typeof body === "object" ? body : null;
+    const payload = prompt ? {messaging_product:"whatsapp",to:message.from,type:"interactive",interactive:prompt.interactive} : isInstagram
       ? { recipient: message.comment ? { comment_id: message.comment.id } : { id: message.from }, message: { text: body } }
       : { messaging_product: "whatsapp", to: message.from, type: "text", text: { body } };
-    const response = await fetch(`https://${settings.host}/${settings.version}/${settings.accountId}/messages`, {
+    const send = (payload:unknown) => fetch(`https://${settings.host}/${settings.version}/${settings.accountId}/messages`, {
       method: "POST",
       headers: { "Authorization": `Bearer ${settings.token}`, "Content-Type": "application/json" },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(10_000),
     });
+    let response = await send(payload);
+    const fallback = prompt && response.status === 400;
+    if (prompt && fallback) response = await send({messaging_product:"whatsapp",to:message.from,type:"text",
+      text:{body:"WhatsApp address form unavailable. Add your address and pay on our website: " + prompt.fallback}});
     const result = response.ok ? await response.json() : null;
     if (!(isInstagram ? result?.message_id : result?.messages?.[0]?.id)) throw new Error("Social message delivery failed");
+    if (prompt && !fallback) await rememberPrompt(settings,message.from,result.messages[0].id,prompt.cart,prompt.total);
     await db.execute("UPDATE whatsapp_deliveries SET sent_at = UTC_TIMESTAMP(3) WHERE message_hash = ?", [hash]);
     return true;
   } catch (error) {

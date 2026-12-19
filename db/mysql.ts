@@ -95,6 +95,14 @@ async function initializeSchema() {
     updated_at DATETIME(3) NOT NULL
   ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
 
+  await db.query(`CREATE TABLE IF NOT EXISTS whatsapp_address_requests (
+    request_hash CHAR(64) PRIMARY KEY,
+    cart VARCHAR(1024) NOT NULL,
+    total INT UNSIGNED NOT NULL,
+    expires_at BIGINT NOT NULL,
+    INDEX expiry (expires_at)
+  ) CHARACTER SET ascii COLLATE ascii_bin`);
+
   await db.query(`CREATE TABLE IF NOT EXISTS whatsapp_deliveries (
     message_hash CHAR(64) PRIMARY KEY,
     lease_until DATETIME(3) NOT NULL,

@@ -3,7 +3,7 @@
 import Script from "next/script";
 import { useState } from "react";
 
-type ClientPayment = { amount: number; key: string; gatewayOrderId: string; test: boolean };
+type ClientPayment = { amount: number; key: string; gatewayOrderId: string; test: boolean; whatsapp: boolean };
 type Checkout = new (options: {
   key: string; amount: number; currency: "INR"; order_id: string; name: string; description: string;
   handler: (response: Record<string, string>) => void; modal: { ondismiss: () => void };
@@ -21,7 +21,7 @@ export function PayDirect({ payment }: { payment: ClientPayment }) {
     try {
       new Razorpay({
         key: payment.key, amount: payment.amount, currency: "INR", order_id: payment.gatewayOrderId,
-        name: "Alpha Queen", description: "Direct Sale / Hand Delivery",
+        name: "Alpha Queen", description: payment.whatsapp ? "WhatsApp Order" : "Direct Sale / Hand Delivery",
         modal: { ondismiss: () => setBusy(false) },
         handler: async (details) => {
           setMessage("Verifying payment…");
