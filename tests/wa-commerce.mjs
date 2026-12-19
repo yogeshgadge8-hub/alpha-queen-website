@@ -37,6 +37,22 @@ modules["@/db/orders"]={storedCheckout:async id=>orders.get(id),validateOrder:as
     assert.equal(await gateway(id,200),"order_test");orders.set(id,{total:200,payment_status:"pending"});
   }};
 const rp=load("@/lib/razorpay");
+const buy=items=>load("@/app/whatsapp/buy/route").GET(new Request("https://example.org/whatsapp/buy?items="+items));
+const openCart=async()=>{
+  const response=await buy("14,13,14");
+  assert.equal(response.status,303);
+  assert.match(response.headers.get("cache-control"),/no-store/);
+  const link=new URL(response.headers.get("location"),"https://example.org");
+  assert.equal(link.pathname,"/checkout");
+  const cart=load("@/lib/whatsapp-cart").readCart(link.searchParams.get("wa"));
+  assert.deepEqual(cart.ids,[13,14,14]);
+  assert.equal(cart.source,"whatsapp");
+  return cart.orderId;
+};
+assert.notEqual(await openCart(),await openCart());
+for(const invalid of ["13x5","10000"]) assert.equal((await buy(invalid)).headers.get("location"),"/whatsapp?stock=changed");
+for(const invalid of ["13x26","0","", "13,-1"]) assert.equal((await buy(invalid)).status,400);
+console.log("PASS: reusable checkout, separate buyers, quantities, insufficient stock and invalid links");
 rp.razorpayConfig=()=>({keySecret:secret});
 rp.razorpayRequest=async()=>({id:"order_test",amount:20000,currency:"INR"});
 globalThis.fetch=async(_,init)=>{sent.push(JSON.parse(init.body));return Response.json({messages:[{id:"prompt"+sent.length}]})};

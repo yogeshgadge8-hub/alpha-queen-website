@@ -6,6 +6,7 @@ import { Code128Barcode } from "./code128-barcode";
 import { GstInvoiceBatch, ParcelPrint, PrintOrderReceipt } from "./parcel-print";
 import { DirectPaymentLink, DirectSale } from "./direct-sale";
 import { SpeedPostImport } from "./speed-post-import";
+import { WhatsAppShop } from "../../whatsapp/shop";
 import { salesDay } from "@/lib/sales-report";
 
 type OrderItem = { id: string; name: string; qty: number; price: number };
@@ -166,6 +167,11 @@ export default function OrdersPage() {
       <section className="orders-alert"><b>ADMIN ORDER DESK</b><span>Website orders इथे automatically दिसतील. Payment gateway webhook जोडल्यानंतर paid orders automatic confirm होतील; तोपर्यंत “Mark paid & confirm” वापरा. WhatsApp/Instagram orders खाली manually add करा.</span></section>
       <section className="orders-shell">
         <div className="no-print">
+          <details className="social-order-form" style={{display:"block",padding:16}}>
+            <summary style={{cursor:"pointer",fontWeight:700}}>WhatsApp · Share checkout link</summary>
+            <p>निवड न करता पूर्ण दुकानाची लिंक पाठवा किंवा + वापरून ग्राहकाच्या कार्टप्रमाणे प्रॉडक्ट निवडा. WhatsApp मध्ये ग्राहक तपासून Send करा. त्याच ऑर्डरची पुन्हा मॅन्युअल नोंद करू नका.</p>
+            <WhatsAppShop seller />
+          </details>
           <div className="social-order-form" style={{ paddingBlock: "16px" }}>
             <div className="order-form-grid">
               <label className="wide"><span>Order type</span><select value={orderType} onChange={(event) => {
