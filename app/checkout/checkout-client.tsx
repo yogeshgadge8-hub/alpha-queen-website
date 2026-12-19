@@ -1,0 +1,238 @@
+"use client";
+
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import Script from "next/script";
+import { customerLanguageEnabled, resolveCustomerLocale, storefrontLocaleCookie, type CustomerLocale } from "@/lib/storefront-locale";
+import { customerMessage } from "@/lib/customer-messages";
+import type { Product } from "@/lib/catalog";
+import { productCover } from "@/lib/product-cover";
+import { guestCartKey, readGuestCart } from "@/lib/guest-cart";
+import { whatsAppOrderHelp } from "@/lib/order-support";
+import { trackMeta } from "../meta-landing-pixel";
+
+type CheckoutCatalog = { products?: Product[]; catalog?: { productId: number; stock: number; media?: { type: string; url: string }[] }[] };
+
+function SummaryThumb({ src }: { src?: string }) {
+  const [failedSource, setFailedSource] = useState<string>();
+  return <div className="summary-thumb" aria-hidden="true">
+    {src && src !== failedSource ? <img src={src} alt="" width={52} height={52} onError={() => setFailedSource(src)} /> : "AQ"}
+  </div>;
+}
+
+type Address = { customerName: string; addressLine1: string; addressLine2: string; landmark: string; pincode: string; city: string; state: string };
+const blankAddress: Address = { customerName: "", addressLine1: "", addressLine2: "", landmark: "", pincode: "", city: "", state: "Maharashtra" };
+const savedDeliveryKey = "alphaqueen.checkout.delivery.v1";
+const deliveryFields = Object.keys(blankAddress) as (keyof Address)[];
+
+type CheckoutDetails = { key: string; id: string; amount: number; currency: string };
+type PaymentResult = { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string };
+type RazorpayWindow = Window & { Razorpay?: new (options: {
+  key: string; order_id: string; amount: number; currency: string; name: string;
+  prefill: { name: string; contact: string }; handler: (payment: PaymentResult) => void;
+  modal: { ondismiss: () => void };
+}) => { open(): void } };
+
+type CartSeed = {
+  ids: number[] | null; token?: string; guest: boolean; products: Product[];
+  stock: Record<number, number>; photos: Record<number, string>;
+  gateway: { enabled:boolean; testMode:boolean };
+};
+
+export default function CheckoutClient({seed}: {seed: CartSeed}) {
+  const [locale, setLocale] = useState<CustomerLocale>("en");
+  useEffect(() => {
+    if (!customerLanguageEnabled) return;
+    const saved = document.cookie.split("; ").find((part) => part.startsWith(storefrontLocaleCookie + "="))?.split("=")[1];
+    const next = resolveCustomerLocale(saved, navigator.languages.join(","));
+    const frame = requestAnimationFrame(() => setLocale(next));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  const t = (key: Parameters<typeof customerMessage>[1], english: string) => customerMessage(locale, key, english);
+  const [ids, setIds] = useState<number[]>(seed.ids ?? []);
+  const [mobile, setMobile] = useState("");
+  const [customerEmail, setCustomerEmail] = useState("");
+  const whatsappCart = seed.token;
+  const fromGuestCart = seed.guest;
+  const [address, setAddress] = useState<Address>(blankAddress);
+  const [rememberAddress, setRememberAddress] = useState(false);
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(savedDeliveryKey) ?? "null");
+      if (!saved || !Number.isFinite(saved.expires) || saved.expires <= Date.now()) {
+        if (saved) localStorage.removeItem(savedDeliveryKey);
+        return;
+      }
+      const restored = { ...blankAddress };
+      for (const field of deliveryFields) {
+        if (typeof saved.address?.[field] === "string") restored[field] = saved.address[field].slice(0, 256);
+      }
+      setAddress(restored);
+      setMobile(typeof saved.mobile === "string" ? saved.mobile.replace(/\D/g, "").slice(0, 10) : "");
+      setCustomerEmail(typeof saved.customerEmail === "string" ? saved.customerEmail.slice(0, 254) : "");
+      setRememberAddress(true);
+    } catch { /* Checkout still works without browser storage. */ }
+  }, []);
+
+  function forgetAddress(clearForm: boolean) {
+    try { localStorage.removeItem(savedDeliveryKey); } catch { /* Storage unavailable. */ }
+    setRememberAddress(false);
+    if (clearForm) {
+      setAddress({ ...blankAddress });
+      setMobile("");
+      setCustomerEmail("");
+    }
+  }
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const displayedError = !error || locale === "en" ? error
+    : error === "Enter a valid 10-digit mobile number" ? t("invalidMobile", error)
+    : error === "Could not load Razorpay. Please refresh and try again." ? t("loadRazorpayError", error)
+    : /stock|quantity/i.test(error) ? t("stockError", error)
+    : /payments are unavailable/i.test(error) ? t("paymentsUnavailable", error)
+    : t("paymentError", error);
+  const [orderId, setOrderId] = useState("");
+  const [paymentState, setPaymentState] = useState<"confirmed" | "pending" | "stock-review">("confirmed");
+  const gateway = seed.gateway;
+  const [gatewayLoaded, setGatewayLoaded] = useState(false);
+  const [policyAccepted, setPolicyAccepted] = useState(false);
+  const [stock, setStock] = useState(seed.stock);
+  const [photos, setPhotos] = useState(seed.photos);
+  const [storeProducts, setStoreProducts] = useState(seed.products);
+
+  useEffect(() => {
+    if (seed.ids === null) setIds(readGuestCart());
+    const loadStock = async () => {
+      const response = await fetch("/api/catalog", { cache: "no-store" });
+      if (!response.ok) return;
+      const data: CheckoutCatalog = await response.json();
+      if (!Array.isArray(data.products) || !data.products.length || !Array.isArray(data.catalog) || !data.catalog.length) return;
+      const catalog = data.catalog;
+      setStoreProducts(data.products);
+      setStock(Object.fromEntries(catalog.map((item) => [item.productId, item.stock])));
+      setPhotos(Object.fromEntries(catalog.flatMap(({ productId, media }) => {
+        const url = productCover(productId)?.url ?? media?.find((item) => item.type === "image" && item.url)?.url;
+        return url ? [[productId, url]] : [];
+      })));
+    };
+    const refresh = () => void loadStock().catch(() => {});
+    const timer = window.setInterval(refresh, 30_000); return () => window.clearInterval(timer);
+  }, [seed.ids]);
+
+  const items = useMemo(() => ids.map((id) => storeProducts.find((product) => product.id === id)).filter((product): product is Product => Boolean(product)), [ids, storeProducts]);
+  const subtotal = items.reduce((sum, item) => sum + item.price, 0);
+  const shipping = 0;
+  const total = subtotal + shipping;
+  const cartCounts = ids.reduce<Record<number, number>>((counts, id) => ({ ...counts, [id]: (counts[id] ?? 0) + 1 }), {});
+  const insufficientStock = Object.entries(cartCounts).some(([id, quantity]) => (stock[Number(id)] ?? 0) < quantity);
+
+  const clearPurchasedCart = () => {
+    if (!fromGuestCart) return;
+    try {
+      if (JSON.stringify(readGuestCart()) === JSON.stringify(ids)) localStorage.removeItem(guestCartKey);
+    } catch { /* Payment success does not depend on browser storage. */ }
+  };
+
+  const update = (key: keyof Address, value: string) => setAddress((current) => ({ ...current, [key]: value }));
+
+  const placeOrder = async (event: FormEvent) => {
+    if (!policyAccepted) { event.preventDefault(); return; }
+    event.preventDefault(); setSubmitting(true); setError("");
+    const fields = new FormData(event.currentTarget as HTMLFormElement);
+    const mobile = String(fields.get("mobile") ?? "").trim();
+    const customerEmail = String(fields.get("customerEmail") ?? "").trim();
+    const address = Object.fromEntries(deliveryFields.map((key) => [key, String(fields.get(key) ?? "").trim()])) as Address;
+    try {
+      if (!/^\d{10}$/.test(mobile)) throw new Error("Enter a valid 10-digit mobile number");
+      if (items.length !== ids.length || !items.length) throw new Error("One or more products are unavailable. Return to the cart to review it.");
+      if (insufficientStock) throw new Error("One or more products are out of stock or do not have enough quantity");
+      const Razorpay = (window as RazorpayWindow).Razorpay;
+      if (!gateway.enabled || !Razorpay) throw new Error("Online payments are unavailable. Please try again later.");
+      const response = await fetch("/api/orders", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({
+        source: "website", mobile, customerEmail, ...address, expectedTotal: total, whatsappCart,
+        items: items.map((item) => ({ id: String(item.id), name: item.name, qty: 1, price: item.price })),
+      }) });
+      const data = await response.json() as { order?: { id: string }; checkout?: CheckoutDetails; paid?: boolean; needsStockReview?: boolean; error?: string };
+      if (response.ok && data.order && (data.paid || data.checkout) && rememberAddress) {
+        try {
+          localStorage.setItem(savedDeliveryKey, JSON.stringify({ address, mobile, customerEmail, expires: Date.now() + 30 * 86400000 }));
+        } catch { /* Checkout still works without browser storage. */ }
+      }
+      if (response.ok && data.order && data.paid) {
+        clearPurchasedCart();
+        setPaymentState(data.needsStockReview ? "stock-review" : "confirmed");
+        setOrderId(data.order.id);
+        setSubmitting(false);
+        return;
+      }
+      if (!response.ok || !data.order || !data.checkout) throw new Error(data.error ?? "Unable to start payment");
+      const reference = data.order.id;
+      const { key, id, amount, currency } = data.checkout;
+      let verifying = false;
+      const checkout = new Razorpay({
+        key, order_id: id, amount, currency, name: "Alpha Queen Cosmetics",
+        prefill: { name: address.customerName, contact: `+91${mobile}` },
+        modal: { ondismiss: () => { if (!verifying) setSubmitting(false); } },
+        handler: (payment) => {
+          verifying = true;
+          void verifyPayment(payment, reference, !gateway.testMode && currency === "INR" ? amount : 0);
+        },
+      });
+      checkout.open();
+      if (!gateway.testMode && currency === "INR") trackMeta("InitiateCheckout", { value: amount / 100, currency: "INR" });
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to start payment");
+      setSubmitting(false);
+    }
+  };
+
+  async function verifyPayment(payment: PaymentResult, reference: string, amount: number) {
+    let result: typeof paymentState = "pending";
+    for (let attempt = 0; attempt < 4; attempt++) {
+      try {
+        const response = await fetch("/api/payments/razorpay", {
+          method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payment),
+        });
+        if (response.ok && response.status !== 202) {
+          const status = await response.json() as { id?: string; needsStockReview?: boolean };
+          if (status.id === reference) result = status.needsStockReview ? "stock-review" : "confirmed";
+          break;
+        }
+        if (response.status < 500 && response.status !== 202) break;
+      } catch { /* A transient failure can be retried while the webhook also processes capture. */ }
+      if (attempt < 3) await new Promise((resolve) => window.setTimeout(resolve, 1800));
+    }
+    setPaymentState(result);
+    if (result !== "pending") {
+      clearPurchasedCart();
+      if (amount > 0) trackMeta("Purchase", { value: amount / 100, currency: "INR" }, reference);
+    }
+    setOrderId(reference);
+    setSubmitting(false);
+  }
+
+  if (orderId) return <main className="checkout-page" lang={locale}><section className="checkout-success">
+    <small>{paymentState === "confirmed" ? t("orderConfirmed", "ORDER CONFIRMED") : paymentState === "stock-review" ? t("paymentReceived", "PAYMENT RECEIVED") : t("verification", "VERIFICATION PENDING")}</small>
+    <h1>{paymentState === "confirmed" ? t("thanks", "Thank you.") : paymentState === "stock-review" ? t("checkingOrder", "We’re checking your order.") : t("checkingPayment", "We’re checking your payment.")}</h1>
+    <p>{t("reference", "Your order reference is")} <b>{orderId}</b>.</p>
+    {paymentState !== "confirmed" && <p>{t("keepReference", "Keep this reference and ")}<a href="mailto:care@alphaqueenofficial.com">{t("support", "contact support")}</a>{locale === "en" ? " before attempting another payment." : "."}</p>}
+    <div><a className="primary" href={`/your-orders#${encodeURIComponent(orderId)}`}>{t("track", "View & track order")}</a><a href={whatsAppOrderHelp(orderId)} target="_blank" rel="noopener noreferrer">Ask about this order on WhatsApp</a><a href="/#shop">{t("continueShop", "Continue shopping")}</a></div>
+  </section></main>;
+
+  return (
+    <main className="checkout-page" lang={locale}>
+      {gateway.enabled && <Script src="https://checkout.razorpay.com/v1/checkout.js" onReady={() => setGatewayLoaded(true)} onError={() => setError(t("loadRazorpayError", "Could not load Razorpay. Please refresh and try again."))} />}
+      <header className="checkout-header"><a href="/" className="logo">ALPHA QUEEN<span>cosmetics</span></a><div><b>{t("secure", "Secure prepaid checkout")}</b><small>{t("noCod", "COD is not available")}</small></div></header>
+      <section className="checkout-shell">
+        <div className="checkout-flow">
+
+          {items.length > 0 && <form method="post" className="checkout-section" onSubmit={placeOrder}><span className="checkout-step">01</span><div className="checkout-section-head"><small>{t("delivery", "DELIVERY ADDRESS")}</small><h2>{t("where", "Where should we deliver?")}</h2><p>{t("required", "No login or OTP needed. Enter your contact and delivery details.")}</p></div><div className="address-grid"><label className="wide"><span>{t("mobileField", "Mobile number *")}</span><input required type="tel" inputMode="numeric" name="mobile" autoComplete="tel-national" pattern="[0-9]{10}" maxLength={10} placeholder="10-digit mobile number" value={mobile} onChange={(event) => setMobile(event.target.value.replace(/\D/g, ""))} /></label><label className="wide"><span>{t("name", "Full name *")}</span><input required name="customerName" autoComplete="name" value={address.customerName} onChange={(event) => update("customerName", event.target.value)} /></label><label className="wide"><span>{t("email", "Email for order confirmation *")}</span><input required type="email" name="customerEmail" autoComplete="email" maxLength={254} value={customerEmail} onChange={(event) => setCustomerEmail(event.target.value)} /></label><label className="wide"><span>{t("house", "Flat / house / building *")}</span><input required name="addressLine1" autoComplete="address-line1" value={address.addressLine1} onChange={(event) => update("addressLine1", event.target.value)} /></label><label className="wide"><span>{t("street", "Area / street *")}</span><input required name="addressLine2" autoComplete="address-line2" value={address.addressLine2} onChange={(event) => update("addressLine2", event.target.value)} /></label><label className="wide"><span>{t("landmark", "Landmark")}</span><input name="landmark" autoComplete="off" value={address.landmark} onChange={(event) => update("landmark", event.target.value)} /></label><label><span>{t("pin", "PIN code *")}</span><input required inputMode="numeric" minLength={6} maxLength={6} name="pincode" autoComplete="postal-code" pattern="[1-9][0-9]{5}" value={address.pincode} onChange={(event) => update("pincode", event.target.value.replace(/\D/g, ""))} /></label><label><span>{t("city", "City *")}</span><input required name="city" autoComplete="address-level2" value={address.city} onChange={(event) => update("city", event.target.value)} /></label><label><span>{t("state", "State *")}</span><input required name="state" autoComplete="address-level1" value={address.state} onChange={(event) => update("state", event.target.value)} /></label></div>{/^[1-9]\d{5}$/.test(address.pincode) && <p>Need delivery availability or an estimate before paying? <a href={`https://wa.me/919226313693?text=${encodeURIComponent("Hello Alpha Queen, can you confirm delivery availability and estimated delivery for PIN " + address.pincode + "?")}`} target="_blank" rel="noopener noreferrer">Check this PIN on WhatsApp</a>.</p>}<label className="policy-check"><input type="checkbox" checked={rememberAddress} onChange={(event) => { if (event.target.checked) setRememberAddress(true); else forgetAddress(false); }} /><span>Remember my delivery details on this device. Do not use on a shared device.</span></label>{rememberAddress && <button type="button" onClick={() => forgetAddress(true)}>Clear saved delivery details</button>}<p><a href="/privacy" target="_blank" rel="noreferrer">Privacy Policy</a></p>{insufficientStock && <p className="form-error">{t("stockError", "One or more products are out of stock or the requested quantity is unavailable.")}</p>}<label className="policy-check" style={{borderColor:policyAccepted?"#68815f":"#aa6d35"}}><input style={{width:22,height:22}} type="checkbox" required checked={policyAccepted} onChange={(event) => setPolicyAccepted(event.target.checked)} /><span style={{fontSize:13}}>{t("policyBefore", "I agree that confirmed orders ordinarily cannot be cancelled and cosmetics have no change-of-mind return/refund. Damaged, defective or wrong products remain covered by the ")}<a href="/policies" target="_blank">{t("policy", "Return & Refund Policy")}</a>.</span></label>{!policyAccepted && <p role="status" style={{fontSize:14,marginTop:10}}>To pay, review and tick the return policy checkbox above. पेमेंटसाठी वरील अटी वाचून सहमती द्या.</p>}{error && <p className="form-error">{displayedError}</p>}<button className="primary checkout-submit" disabled={submitting || insufficientStock || !gatewayLoaded}>{submitting ? t("processingPay", "Processing payment…") : insufficientStock ? t("stockUnavailable", "Stock unavailable") : !gateway.enabled ? t("paymentsUnavailable", "Payments unavailable") : !gatewayLoaded ? t("loadingGateway", "Loading Razorpay…") : `${t("pay", "Pay")} ₹${total} →`}</button><small className="checkout-disclaimer">{gateway.testMode ? t("testMode", "Razorpay test mode. No real money is charged.") : t("secureGateway", "Secure prepaid payment via Razorpay.")}</small></form>}
+
+          {items.length === 0 && <div className="checkout-section checkout-empty"><span className="checkout-step">01</span><h2>{whatsappCart ? t("yourCart", "Your cart") : t("emptyCart", "Your cart is empty")}</h2><p>{whatsappCart ? displayedError || t("loadingCart", "Loading your cart…") : t("addProduct", "Add a product before entering the delivery address.")}</p><a className="primary" href="/#shop">{t("shop", "Shop products")}</a></div>}
+          {error && items.length === 0 && !whatsappCart && <p className="form-error">{displayedError}</p>}
+        </div>
+
+        <aside className="order-summary"><small>{t("summary", "ORDER SUMMARY")}</small><h2>{items.length} {t("items", items.length === 1 ? "item" : "items")}</h2>{items.length ? <>{items.map((item, index) => <div className="summary-item" key={`${item.id}-${index}`}><SummaryThumb src={photos[item.id]} /><div><b>{item.name}</b><small>{item.size} · {(stock[item.id] ?? 0) > 0 ? `${stock[item.id]} ${t("available", "available")}` : t("out", "Out of stock")}</small></div><strong>₹{item.price}</strong></div>)}<div className="summary-totals"><div><span>{t("subtotal", "Subtotal")}</span><b>₹{subtotal}</b></div><div><span>{t("shipping", "Shipping")}</span><b>{shipping ? `₹${shipping}` : t("free", "FREE")}</b></div><div><span>{t("total", "Total")}</span><b>₹{total}</b></div></div></> : <p>{t("noItems", "No products in cart yet.")}</p>}<div className="summary-trust"><span>{t("stockCheck", "✓ Live stock check")}</span><span>{t("prepaid", "✓ Prepaid orders only")}</span><span>{t("adminDesk", "✓ Order appears in admin desk")}</span></div></aside>
+      </section>
+    </main>
+  );
+}
