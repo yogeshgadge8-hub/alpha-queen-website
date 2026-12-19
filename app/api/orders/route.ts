@@ -7,6 +7,8 @@ import { createOrderBrowserToken, orderBrowserHash, orderBrowserToken, setOrderB
 import { after, NextResponse } from "next/server";
 import { deliverPlacedOrderEmail } from "@/lib/order-mail";
 import { reportRange, salesDay } from "@/lib/sales-report";
+import { database, ensureSchema } from "@/db/mysql";
+import type { ResultSetHeader } from "mysql2/promise";
 
 export const dynamic = "force-dynamic";
 
@@ -119,7 +121,23 @@ export async function PATCH(request: Request) {
   const user = await currentOrderUser();
   if (!user) return Response.json({error:"Admin login required"},{status:401});
   try {
-    const body = await request.json() as { id?: string; status?: string; action?: string };
+    const body = await request.json() as { id?: string; status?: string; action?: string; awb?: unknown };
+    if (body.action === "save-speed-post") {
+      if (user.worker) return Response.json({ error: "Owner access required." }, { status: 403 });
+      const awb = typeof body.awb === "string" ? body.awb.trim().toUpperCase() : "";
+      if (!body.id || !/^[A-Z]{2}\d{9}IN$/.test(awb)) throw new Error("Enter the 13-character India Post article number from your receipt.");
+      await ensureSchema();
+      try {
+        const [result] = await database().execute<ResultSetHeader>(`INSERT INTO order_speed_post (order_id, awb)
+          SELECT id, ? FROM orders WHERE id = ? AND source <> 'direct' AND status IN ('packed','shipped','delivered')
+          AND NOT EXISTS (SELECT 1 FROM order_speed_post WHERE order_id = orders.id)`, [awb, body.id]);
+        if (!result.affectedRows) throw new Error("Order must be packed or shipped and must not already have a saved India Post AWB.");
+      } catch (error) {
+        if ((error as { code?: string }).code === "ER_DUP_ENTRY") throw new Error("This tracking number is already saved. Check the dispatch receipt.");
+        throw error;
+      }
+      return Response.json({ ok: true });
+    }
     if (!body.id) throw new Error("Order id is required");
     if (user.worker) {
       const previous: Record<string,string> = {packed:"confirmed",shipped:"packed",delivered:"shipped"};

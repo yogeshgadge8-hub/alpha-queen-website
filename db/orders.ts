@@ -157,15 +157,16 @@ export async function createOrder(input: OrderInput, createGatewayOrder?: (id: s
 
 export async function listOrders(day?: string): Promise<OrderRecord[]> {
   await ensureSchema();
-  const [rows] = await database().query<(OrderRow & { customer_email: string | null })[]>(
+  const [rows] = await database().query<(OrderRow & { customer_email: string | null; speed_post_awb: string | null })[]>(
     day
-      ? "SELECT o.*, m.recipient AS customer_email FROM orders o LEFT JOIN order_confirmation_mail m ON m.order_id = o.id WHERE o.created_at >= DATE_SUB(?, INTERVAL 1 DAY) AND o.created_at < DATE_ADD(?, INTERVAL 2 DAY) ORDER BY o.created_at DESC, o.id DESC"
-      : "SELECT o.*, m.recipient AS customer_email FROM orders o LEFT JOIN order_confirmation_mail m ON m.order_id = o.id ORDER BY o.created_at DESC LIMIT 500",
+      ? "SELECT o.*, m.recipient AS customer_email, s.awb AS speed_post_awb FROM orders o LEFT JOIN order_confirmation_mail m ON m.order_id = o.id LEFT JOIN order_speed_post s ON s.order_id = o.id WHERE o.created_at >= DATE_SUB(?, INTERVAL 1 DAY) AND o.created_at < DATE_ADD(?, INTERVAL 2 DAY) ORDER BY o.created_at DESC, o.id DESC"
+      : "SELECT o.*, m.recipient AS customer_email, s.awb AS speed_post_awb FROM orders o LEFT JOIN order_confirmation_mail m ON m.order_id = o.id LEFT JOIN order_speed_post s ON s.order_id = o.id ORDER BY o.created_at DESC LIMIT 500",
     day ? [day, day] : [],
   );
   return rows.map((row) => ({
     id: row.id, source: row.source, status: row.status, customerName: row.customer_name, mobile: row.mobile,
     customerEmail: row.customer_email ?? undefined,
+    speedPostAwb: row.speed_post_awb ?? undefined,
     addressLine1: row.address_line1, addressLine2: row.address_line2, landmark: row.landmark, pincode: row.pincode,
     city: row.city, state: row.state, items: JSON.parse(row.items_json) as OrderItem[], subtotal: Number(row.subtotal),
     shipping: Number(row.shipping), total: Number(row.total), paymentStatus: row.payment_status === "paid" ? "paid" : "pending",
