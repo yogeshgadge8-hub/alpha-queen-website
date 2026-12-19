@@ -5,7 +5,7 @@ import { razorpayConfig, razorpayRequest, type RazorpayOrder } from "@/lib/razor
 import { readCart } from "@/lib/whatsapp-cart";
 import { createOrderBrowserToken, orderBrowserHash, orderBrowserToken, setOrderBrowserCookie } from "@/lib/order-view";
 import { after, NextResponse } from "next/server";
-import { deliverPlacedOrderEmail } from "@/lib/order-mail";
+import { deliverPlacedOrderEmail, deliverSpeedPostShippedEmail } from "@/lib/order-mail";
 import { reportRange, salesDay } from "@/lib/sales-report";
 import { database, ensureSchema } from "@/db/mysql";
 import type { ResultSetHeader } from "mysql2/promise";
@@ -136,6 +136,7 @@ export async function PATCH(request: Request) {
         if ((error as { code?: string }).code === "ER_DUP_ENTRY") throw new Error("This tracking number is already saved. Check the dispatch receipt.");
         throw error;
       }
+      scheduleSpeedPostEmail(body.id);
       return Response.json({ ok: true });
     }
     if (!body.id) throw new Error("Order id is required");
@@ -144,6 +145,7 @@ export async function PATCH(request: Request) {
       const from = body.status && Object.hasOwn(previous,body.status) ? previous[body.status] : undefined;
       if (body.action || !from) return Response.json({error:"Workers can only move orders forward through dispatch."},{status:403});
       await advanceWorkerOrder(body.id, from, body.status!);
+      if (body.status === "shipped") scheduleSpeedPostEmail(body.id);
       return Response.json({ok:true});
     }
     if (body.action === "confirm-payment") await confirmOrderPayment(body.id);
@@ -152,9 +154,17 @@ export async function PATCH(request: Request) {
     else {
       if (!body.status) throw new Error("Order status is required");
       await updateOrderStatus(body.id, body.status);
+      if (body.status === "shipped") scheduleSpeedPostEmail(body.id);
     }
     return Response.json({ ok: true });
   } catch (error) { return Response.json({ error: error instanceof Error ? error.message : "Unable to update order" }, { status: 400 }); }
+}
+
+function scheduleSpeedPostEmail(orderId: string) {
+  after(async () => {
+    try { await deliverSpeedPostShippedEmail(orderId); }
+    catch { console.error("Speed Post shipping email failed"); }
+  });
 }
 
 export async function DELETE(request: Request) {
