@@ -18,6 +18,25 @@ export function parseCart(text: string): number[] | null {
 
 export type SocialChannel = "whatsapp" | "instagram";
 
+// Meta's retailer IDs must match the website product IDs. Do not use
+// prices supplied by Meta; checkout always recalculates from our catalog.
+export function parseCatalogOrder(order: unknown, catalogId: string): number[] | null {
+  if (!order || typeof order !== "object") return null;
+  const { catalog_id, product_items } = order as Record<string, unknown>;
+  if (catalog_id !== catalogId || !Array.isArray(product_items) || !product_items.length || product_items.length > 25) return null;
+  const ids: number[] = [];
+  for (const item of product_items) {
+    if (!item || typeof item !== "object") return null;
+    const { product_retailer_id: id, quantity } = item as Record<string, unknown>;
+    if (typeof id !== "string" || !/^[1-9]\d{0,8}$/.test(id) ||
+        (typeof quantity !== "number" && (typeof quantity !== "string" || !/^[1-9]\d?$/.test(quantity)))) return null;
+    const count = Number(quantity);
+    if (!Number.isSafeInteger(count) || count < 1 || ids.length + count > 25) return null;
+    ids.push(...Array<number>(count).fill(Number(id)));
+  }
+  return ids.sort((a, b) => a - b);
+}
+
 export function issueCart(ids: number[], messageId: string, timestamp: number, secret: string, source: SocialChannel = "whatsapp") {
   const prefix = source === "instagram" ? "IG" : "WA";
   const orderId = `AQ-${prefix}-${createHash("sha256").update(messageId).digest("hex").slice(0, 24).toUpperCase()}`;

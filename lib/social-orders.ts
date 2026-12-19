@@ -3,7 +3,7 @@ import type { ResultSetHeader } from "mysql2/promise";
 import { database, ensureSchema } from "@/db/mysql";
 import { publicCatalogSnapshot } from "@/db/catalog-state";
 import { razorpayConfig, validSignature } from "@/lib/razorpay";
-import { issueCart, parseCart, type SocialChannel } from "@/lib/whatsapp-cart";
+import { issueCart, parseCart, parseCatalogOrder, type SocialChannel } from "@/lib/whatsapp-cart";
 import { interpretShoppingMessage } from "@/lib/whatsapp-ai";
 
 function config(source: SocialChannel) {
@@ -35,18 +35,24 @@ export function verifySocialWebhook(request: Request, source: SocialChannel) {
   return new Response(challenge);
 }
 
-type Message = { id: string; from: string; timestamp: string; type: string; text?: { body?: string } };
+type Message = { id: string; from: string; timestamp: string; type: string; text?: { body?: string }; order?: unknown };
 type Settings = NonNullable<ReturnType<typeof config>>;
 
 async function reply(message: Message, settings: Settings) {
   const question = message.text?.body?.trim() ?? "";
+  const isCatalogOrder = settings.source === "whatsapp" && message.type === "order";
+  const catalogId = process.env.WHATSAPP_CATALOG_ID;
+  const catalogIds = isCatalogOrder && catalogId ? parseCatalogOrder(message.order, catalogId) : null;
+  if (isCatalogOrder && !catalogIds) {
+    return `We couldn't open this WhatsApp cart. Send CATALOG or shop securely at ${settings.origin}/#shop`;
+  }
   if (/^(help|support|मदत)$/iu.test(question)) {
     return "Alpha Queen support: care@alphaqueenofficial.com. If you have an order, include your order reference.";
   }
   const { products, catalog } = await publicCatalogSnapshot();
   const inventory = new Map(catalog.map((product) => [product.productId, product.stock]));
   const available = products.filter((product) => (inventory.get(product.id) ?? 0) > 0 && product.price > 0);
-  const directIds = parseCart(question);
+  const directIds = catalogIds ?? parseCart(question);
   const ai = directIds || /^(hi|hello|hey|namaste|नमस्कार|catalog(?:ue)?|list)(?: \d+)?$/iu.test(question)
     ? null : await interpretShoppingMessage(question, available.map(({ id, name }) => ({ id, name })));
   if (ai?.reply) return ai.reply;
