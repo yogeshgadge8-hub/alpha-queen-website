@@ -5,7 +5,7 @@ import { publicCatalogSnapshot } from "@/db/catalog-state";
 import { razorpayConfig, validSignature } from "@/lib/razorpay";
 import { issueCart, parseCart, parseCatalogOrder, type SocialChannel } from "@/lib/whatsapp-cart";
 import { interpretShoppingMessage } from "@/lib/whatsapp-ai";
-import { productPath } from "@/lib/catalog";
+import { productPath, type Product } from "@/lib/catalog";
 
 function config(source: SocialChannel) {
   const prefix = source === "instagram" ? "INSTAGRAM" : "WHATSAPP";
@@ -38,6 +38,35 @@ export function verifySocialWebhook(request: Request, source: SocialChannel) {
 
 type Message = { id: string; from: string; timestamp: string; type: string; text?: { body?: string }; order?: unknown; comment?: { id: string; mediaId: string } };
 type Settings = NonNullable<ReturnType<typeof config>>;
+
+const instagramProductNames: Record<number, string[]> = {
+  2: ["vitamin c face wash", "face wash"],
+  3: ["hair oil", "herbal hair oil", "herbal premium hair oil"],
+  7: ["moisturizing lotion", "moisturizer", "moisturiser", "almond and honey moisturizing lotion"],
+  8: ["skin up face serum", "skin up serum"],
+  9: ["de pigment face serum", "depigment serum", "de pigment serum"],
+  10: ["multani mitti soap", "soap", "soap combo"],
+  11: ["fermented rice water shampoo", "rice water shampoo", "shampoo"],
+  12: ["sunscreen", "spf 50 sunscreen", "spf 50 super matte sunscreen"],
+  13: ["de pigment combo", "depigment combo", "de pigment skincare combo"],
+  14: ["skin up combo", "skin up skincare combo"],
+  15: ["hair care combo", "hair oil shampoo duo", "hair oil shampoo combo"],
+  16: ["hair bath value combo", "hair bath combo", "shampoo hair oil 3 soaps"],
+};
+
+function normalizeShoppingName(text: string) {
+  return text.toLowerCase().replace(/&/g, " and ").replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/^alpha queen /, "");
+}
+
+function instagramProductMatch(question: string, products: Product[]) {
+  const code = /^#?aq([1-9]\d{0,8})$/i.exec(question);
+  if (code) return products.find(({ id }) => id === Number(code));
+  const name = normalizeShoppingName(question);
+  if (!name) return undefined;
+  const matches = products.filter((product) => [product.name, product.name.split(/[|–]/)[0],
+    ...(instagramProductNames[product.id] ?? [])].some((alias) => normalizeShoppingName(alias) === name));
+  return matches.length === 1 ? matches[0] : undefined;
+}
 
 async function instagramCommentReply(message: Message, settings: Settings) {
   if (!message.comment) return null;
@@ -75,7 +104,20 @@ async function reply(message: Message, settings: Settings) {
   const { products, catalog } = await publicCatalogSnapshot();
   const inventory = new Map(catalog.map((product) => [product.productId, product.stock]));
   const available = products.filter((product) => (inventory.get(product.id) ?? 0) > 0 && product.price > 0);
-  const directIds = catalogIds ?? parseCart(question);
+  if (settings.source === "instagram" && /^#?aqshop$/i.test(question)) return `Shop Alpha Queen: ${settings.origin}/#shop`;
+  const instagramProduct = settings.source === "instagram" ? instagramProductMatch(question, products) : undefined;
+  if (instagramProduct) {
+    const productUrl = new URL(productPath(instagramProduct), settings.origin);
+    const intro = `${instagramProduct.name}\nView product: ${productUrl}`;
+    if (!available.some(({ id }) => id === instagramProduct.id)) return `${intro}\nCurrently out of stock.`;
+    if (!razorpayConfig()) return `${intro}\nPrepaid checkout is currently unavailable.`;
+    const checkout = new URL("/checkout", settings.origin);
+    checkout.searchParams.set("wa", issueCart([instagramProduct.id], message.id, Number(message.timestamp), settings.cartSecret, "instagram"));
+    return `${intro}\n\nOrder for ₹${instagramProduct.price}: ${checkout}\nEnter your delivery address and pay securely with Razorpay. Checkout link valid for 24 hours; price and stock are checked at checkout.`;
+  }
+  if (settings.source === "instagram" && /^#?aq\d+$/i.test(question)) return "That product code is unavailable. Send CATALOG for the current product list.";
+  const directIds = catalogIds ?? parseCart(settings.source === "instagram"
+    ? question.replace(/\bAQ(?=\d)/gi, "").replace(/#(?=\d)/g, "") : question);
   const ai = directIds || /^(hi|hello|hey|namaste|नमस्कार|catalog(?:ue)?|list)(?: \d+)?$/iu.test(question)
     ? null : await interpretShoppingMessage(question, available.map(({ id, name }) => ({ id, name })));
   if (ai?.reply) return ai.reply;
@@ -107,7 +149,7 @@ async function reply(message: Message, settings: Settings) {
   const list = available.slice((page - 1) * pageSize, page * pageSize);
   if (!available.length) return `Thanks for messaging Alpha Queen. Our products are currently unavailable. See the store: ${settings.origin}/#shop`;
   if (!list.length) return "That catalogue page is unavailable. Send CATALOG to start from the first page.";
-  const rows = list.map((item) => `${item.id}. ${item.name.slice(0, 85)} — ₹${item.price}`);
+  const rows = list.map((item) => `${settings.source === "instagram" ? "AQ" : ""}${item.id}. ${item.name.slice(0, 85)} — ₹${item.price}`);
   const next = available.length > page * pageSize ? `\nMore products: send CATALOG ${page + 1}` : "";
   return `Alpha Queen · In stock\n${rows.join("\n")}\n\nTo order, send BUY followed by a product code, e.g. BUY ${list[0].id}x2.${next}\nFull catalogue: ${settings.origin}/#shop\nSend HELP for support.`;
 }
