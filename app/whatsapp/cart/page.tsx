@@ -39,7 +39,7 @@ export default async function CatalogCart({searchParams}:{searchParams:Promise<{
       </div>
     </article>)}
     {valid ? <>
-      <a href={"/whatsapp/buy?items="+ids.join(",")} style={{display:"block",textAlign:"center",background:"#14533f",color:"white",padding:16,borderRadius:8,fontWeight:700}}>Buy now · ₹{total} →</a>
+      <a href={"/whatsapp/buy?items="+ids.join(",")} style={{display:"block",textAlign:"center",background:"#14533f",color:"white",padding:16,borderRadius:8,fontWeight:700}}>Buy now · Fast Checkout · ₹{total} →</a>
       <p style={{marginTop:8}}>Next: enter your address, review the return policy and pay via Razorpay.</p>
     </> : <p>{items?"Please review unavailable items before checkout.":"Choose a product below."} <a href={cart([])}>Start fresh</a></p>}
     <h2 style={{marginTop:24}}>Add more products</h2>
