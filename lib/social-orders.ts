@@ -38,7 +38,7 @@ export function verifySocialWebhook(request: Request, source: SocialChannel) {
 }
 
 type Message = { id: string; from: string; timestamp: string; type: string; text?: { body?: string }; order?: unknown; comment?: { id: string; mediaId: string };
-  context?: {id?:string}; interactive?: {nfm_reply?: { name?:string; response_json?:unknown }} };
+  context?: {id?:string; referred_product?: {catalog_id?: string; product_retailer_id?: string}}; interactive?: {nfm_reply?: { name?:string; response_json?:unknown }} };
 type Settings = NonNullable<ReturnType<typeof config>>;
 
 const instagramProductNames: Record<number, string[]> = {
@@ -62,7 +62,7 @@ function normalizeShoppingName(text: string) {
 
 function instagramProductMatch(question: string, products: Product[]) {
   const code = /^#?aq([1-9]\d{0,8})$/i.exec(question);
-  if (code) return products.find(({ id }) => id === Number(code));
+  if (code) return products.find(({ id }) => id === Number(code[1]));
   const name = normalizeShoppingName(question);
   if (!name) return undefined;
   const matches = products.filter((product) => [product.name, product.name.split(/[|–]/)[0],
@@ -92,6 +92,23 @@ async function instagramCommentReply(message: Message, settings: Settings) {
   return `Hi! Here is the Alpha Queen product link you requested:\n${new URL(productPath(product), settings.origin)}`;
 }
 
+function enquiryProduct(question: string, ref: NonNullable<Message["context"]>["referred_product"], catalogId: string | undefined, products: Product[], origin: string) {
+  const links = question.match(/https?:\/\/[^\s]+/gi) ?? [];
+  const linked = links.length === 1 ? products.find(p => origin + productPath(p) === links[0].replace(/[?.,!]+$/, "")) : undefined;
+  if (links.length && !linked) return null;
+  const cleaned = question.replace(/^(?:hi|hello|please|नमस्कार)[,\s]+/iu, "")
+    .replace(/^(?:price of|details of|price|link for|माहिती द्या)\s+/iu, "")
+    .replace(/\s+(?:price|details|link|rate|cost|किंमत|किती|भाव|माहिती|kiti|price kiti|किंमत किती|कीमत|कीमत क्या है|ka price)(?:\s+(?:please|pls|आहे|hai))?[?.!\s]*$/iu, "").trim();
+  const named = instagramProductMatch(cleaned.replace(/facewash/i, "face wash").replace(/skinup/i, "skin up").replace(/depigment/i, "de pigment"), products) ?? instagramProductMatch(question, products);
+  if (ref !== undefined) {
+    if (!catalogId || ref?.catalog_id !== catalogId) return null;
+    const selected = products.find(p => String(p.id) === ref.product_retailer_id);
+    if (!selected || (linked && selected !== linked) || (named && selected !== named)) return null;
+    return selected;
+  }
+  return linked ?? named;
+}
+
 async function reply(message: Message, settings: Settings) {
   if (settings.source === "whatsapp" && message.type === "interactive") {
     const form = message.interactive?.nfm_reply;
@@ -111,6 +128,21 @@ async function reply(message: Message, settings: Settings) {
   const { products, catalog } = await publicCatalogSnapshot();
   const inventory = new Map(catalog.map((product) => [product.productId, product.stock]));
   const available = products.filter((product) => (inventory.get(product.id) ?? 0) > 0 && product.price > 0);
+  if (settings.source === "whatsapp" && message.type === "text" && !parseCart(question)) {
+    const item = enquiryProduct(question, message.context?.referred_product, catalogId, products, settings.origin);
+    if (item === null || (!item && /^#?aq\d+$/i.test(question))) {
+      return "कृपया प्रॉडक्टचे नाव किंवा #AQ कोड पाठवा. / Please send the product name or #AQ code.";
+    }
+    if (item) {
+      const info = `Alpha Queen 🌿\n${item.name}\n${settings.origin}${productPath(item)}`;
+      if (!available.includes(item)) return info + "\nसध्या उपलब्ध नाही / Out of stock";
+      const price = info + "\nकिंमत / Price: ₹" + item.price;
+      if (!razorpayConfig()) return price;
+      const checkout = new URL("/checkout", settings.origin);
+      checkout.searchParams.set("wa", issueCart([item.id], message.id, Number(message.timestamp), settings.cartSecret, "whatsapp"));
+      return price + "\n\nपत्ता आणि पेमेंट / Checkout (24h):\n" + checkout.href;
+    }
+  }
   if (settings.source === "instagram" && /^#?aqshop$/i.test(question)) return `Shop Alpha Queen: ${settings.origin}/#shop`;
   const instagramProduct = isCatalogOrder ? undefined : instagramProductMatch(question, products);
   if (instagramProduct && settings.source === "instagram") {

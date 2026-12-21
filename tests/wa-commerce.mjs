@@ -80,3 +80,21 @@ assert.equal(orders.size,1);
 orders.values().next().value.payment_status="paid";
 assert.match((await submit(response)).text.body,/Do not pay again/);
 console.log("PASS: feed, new product, WhatsApp cart, sender binding, missing context, address, payment retry and paid guard");
+const ask = async (body,ref) => {
+  const result=(await submit({type:"text",text:{body},context:{referred_product:ref}})).text.body;
+  return result;
+};
+const ref = id => ({catalog_id:"55",product_retailer_id:String(id)});
+for(const id of [2,3,7,8,9,10,11,12,13,14,15,16,99]){
+  if(!products.some(p=>p.id===id)) products.push({id,name:"Test "+id,price:100});
+  for(const body of [await ask("Price?",ref(id)),await ask("#AQ"+id),await ask("Hello Alpha Queen, I have a question about Test "+id+": https://alphaqueenofficial.com/p/"+id)]){
+    assert.ok(body.includes("Test "+id+"\n") && body.includes("₹100"), id + ": " + body.slice(0,100));
+    const checkout=new URL(body.split("\n").at(-1));
+    assert.deepEqual(load("@/lib/whatsapp-cart").readCart(checkout.searchParams.get("wa")).ids,[id]);
+  }
+}
+assert.match(await ask("De-pigment combo किंमत किती?"),/Test 13/);
+assert.match(await ask("skinup serum price"),/Test 8/);
+for(const ctx of [ref(500),{...ref(14),catalog_id:"56"},ref(13)]) assert.doesNotMatch(await ask("#AQ14",ctx),/checkout/);
+assert.equal(orders.size,1);
+console.log("PASS: product enquiries, codes, storefront URLs, ambiguous references, no unintended orders");
