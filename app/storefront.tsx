@@ -358,7 +358,7 @@ export default function Storefront({ detail }: { detail?: { product: Product; in
       return;
     }
     setCategory(nextCategory);
-    document.getElementById("shop")?.scrollIntoView({ behavior: "smooth" });
+    requestAnimationFrame(() => document.getElementById("shop")?.scrollIntoView({ behavior: "smooth" }));
     setMenuOpen(false);
   };
 
