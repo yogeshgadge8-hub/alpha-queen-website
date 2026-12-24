@@ -1,0 +1,54 @@
+ .storefront.aq{--wine:#482239;--rust:#a74027;color:var(--wine);background:white}
+.storefront.aq .aq-ticker,.aq .filters button.active,.aq .product-info>button,.aq .hero-cover-controls button{background:var(--wine);color:white;border-color:var(--wine)}
+.aq .kicker,.aq .product-card h3 a,.aq .product-card .price{color:var(--wine)}
+.storefront.aq .header.header--showcase,.aq .header--showcase .nav{background:var(--wine)}
+.aq .header .header-brand-name{color:white}
+.storefront.aq .product-info>button:not(.review-link){background:var(--wine);border-radius:30px}
+.storefront.aq .product-info>button:disabled{background:#776e73}
+.aq .product-card .product-image>a{display:block;padding-top:40px;background:white}
+.aq .product-card .product-visual{height:auto;aspect-ratio:1}
+.aq .product-card .review-link{background:white;border-color:#eddcd4}
+.aq .product-card .product-info>small{min-height:2.8em}
+.aq .hero-cover-photos .hero-video-tile span{background:var(--wine)}
+.aq .aq-intro{display:grid;grid-template-columns:40% 60%;align-items:center;background:linear-gradient(115deg,#fff6ef,#f7dcd3 67%,#f7e8ec);padding:clamp(32px,4vw,74px) 5%}
+.aq .aq-lead strong,.aq .kicker{font-size:11px;letter-spacing:.18em;color:var(--rust)}
+.aq .aq-lead h1,.aq .section-heading h2,.aq .value-packs-heading h2,.aq-support h2{font:400 clamp(42px,5.2vw,92px)/1.02 Georgia,serif;color:var(--wine);letter-spacing:-.045em;margin:20px 0 30px}
+.aq .aq-lead h1 em{color:var(--rust)}
+.aq .aq-lead div,.aq-links,.aq-support{display:flex;align-items:center;gap:20px;flex-wrap:wrap;font-size:14px;font-weight:600}
+.aq-lead button,.aq-support a{background:var(--rust);color:white;padding:16px 23px;border-radius:40px;border:0}
+.aq-lead a,.aq-links a{text-decoration:underline;text-underline-offset:4px}
+.aq .aq-intro .hero-cover{padding:0;min-height:0}
+.aq .hero-cover-photos a{border-radius:18px;overflow:hidden;background:white}
+.aq .hero-cover-photos a img{object-fit:contain;width:100%;height:100%;aspect-ratio:1;display:block}
+.aq-links,.aq-support{justify-content:center;padding:18px;background:#fff8f4;gap:5vw}
+.aq .shop-section,.aq #value-packs{padding:48px 5%;background:white;scroll-margin-top:120px}
+.aq .shop-section .section-heading{display:block;text-align:center}
+.aq .section-heading h2,.aq .value-packs-heading h2,.aq-support h2{font-size:clamp(30px,3.3vw,54px);margin:10px 0 22px}
+.aq .section-heading .filters{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:none}
+.aq .filters button:not(.active){background:#fff9f5;border:1px solid #eddcd4;color:var(--wine)}
+.aq .filters button{border-radius:30px;padding:10px 17px}
+.aq .product-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px}
+.aq .product-grid .product-card{border:1px solid #f0e4de;border-radius:18px;box-shadow:none;overflow:hidden;min-width:0;background:white}
+.aq .product-grid .product-info h3{font:600 16px/1.35 system-ui;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;height:4.05em}
+.aq .product-info>p,.aq .product-info .rating:has(span:empty){display:none}
+.aq .product-info>button,.aq .product-info .buy-now,.aq .modal-info .buy-now{border-radius:40px}
+.aq .product-info .buy-now,.aq .modal-info .buy-now{background:var(--rust);color:white;border-color:var(--rust)}
+.aq .product-card .badge{background:#fbe3d7;color:#702d1c}
+.aq .product-card-actions .review-link{color:var(--wine)}
+.aq-support{padding:48px 15px;gap:16px}
+.aq-support h2{margin:0 20px}
+@media(max-width:950px){
+.aq .aq-intro{grid-template-columns:100%;text-align:center;gap:28px}
+.aq .aq-lead div{justify-content:center;font-size:13px}
+.aq .aq-lead h1{margin:14px 0 20px}
+.aq .product-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.aq .shop-section,.aq #value-packs{padding:32px 3%}
+.aq .product-grid .product-info{padding:10px}
+.aq .product-grid .product-info h3{font-size:14px}
+.aq .filters button{padding:8px 12px;font-size:12px}
+.aq-links{gap:12px;font-size:11px;padding:14px 4px}
+.aq .product-card-actions{flex-wrap:wrap}
+.aq .aq-intro .hero-cover-photos{display:flex;gap:8px}
+.aq .aq-intro .hero-cover-photos a{flex:1;min-width:0;transform:none;aspect-ratio:1}
+.aq-lead button,.aq-support a{padding:14px 16px}
+}
