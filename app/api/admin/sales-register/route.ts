@@ -6,7 +6,7 @@ import { salesDay } from "@/lib/sales-report";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };
-const channel = (source: string) => ({ website:"Website", whatsapp:"WhatsApp", instagram:"Instagram", direct:"Direct Sale" })[source] ?? "Unknown";
+const channel = (source: string) => ({ website:"Website", shopify:"Shopify", whatsapp:"WhatsApp", instagram:"Instagram", direct:"Direct Sale" })[source] ?? "Unknown";
 
 export async function GET(request: Request) {
   if (!await currentAdmin()) return Response.json({error:"Admin login required"}, {status:401,headers});

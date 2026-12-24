@@ -40,7 +40,7 @@ async function initializeSchema() {
   )`);
   await db.query(`CREATE TABLE IF NOT EXISTS orders (
     id VARCHAR(40) PRIMARY KEY,
-    source ENUM('website','instagram','whatsapp','direct') NOT NULL,
+    source ENUM('website','instagram','whatsapp','direct','shopify') NOT NULL,
     status ENUM('new','confirmed','packed','shipped','delivered','cancelled') NOT NULL DEFAULT 'new',
     customer_name VARCHAR(160) NOT NULL,
     mobile VARCHAR(10) NOT NULL,
@@ -73,8 +73,9 @@ async function initializeSchema() {
     FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE
   ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
   const [orderSource] = await db.query<import("mysql2/promise").RowDataPacket[]>("SHOW COLUMNS FROM orders LIKE 'source'");
-  if (!String(orderSource[0]?.Type).includes("'direct'")) {
-    await db.query("ALTER TABLE orders MODIFY source ENUM('website','instagram','whatsapp','direct') NOT NULL");
+  if (!String(orderSource[0]?.Type).includes("'shopify'")) {
+    if (!/^enum\('website','instagram','whatsapp'(?:,'direct')?\)$/i.test(String(orderSource[0]?.Type))) throw new Error("Review orders.source before migration");
+    await db.query("ALTER TABLE orders MODIFY source ENUM('website','instagram','whatsapp','direct','shopify') NOT NULL");
   }
   await db.query(`CREATE TABLE IF NOT EXISTS razorpay_orders (
     order_id VARCHAR(40) PRIMARY KEY,

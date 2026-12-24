@@ -31,7 +31,7 @@ export function canIssueGstInvoice(order: {
   source?: string; paymentStatus?: string; status?: string; state: string; note?: string;
   shipping: number; items: readonly { id?: string }[];
 }) {
-  const eligibleSource = order.source === "website" || (order.source === "direct" &&
+  const eligibleSource = order.source === "website" || order.source === "shopify" || (order.source === "direct" &&
     order.status === "delivered" && /^Payment: (Cash|UPI|Razorpay)\. Hand delivery\. Transaction value confirmed\.$/.test(order.note ?? ""));
   return eligibleSource && order.paymentStatus === "paid" &&
     ["confirmed", "packed", "shipped", "delivered"].includes(order.status ?? "") &&

@@ -101,7 +101,7 @@ export function GstInvoiceBatch({ orders }: { orders: PrintOrder[] }) {
   const chosen = eligible.filter(order => selected.includes(order.id));
   return <details className="order-print-help no-print">
     <summary><strong>Print GST Invoice Batch (4 × 6 in)</strong></summary>
-    <p>Paid, confirmed or packed website orders eligible for GST invoicing. No courier label is needed. First print issues the invoice; reprint keeps the same number.</p>
+    <p>Paid, confirmed or packed website or Shopify orders eligible for GST invoicing. No courier label is needed. First print issues the invoice; reprint keeps the same number.</p>
     <form action="/api/admin/gst-invoice" method="post" target="_blank">
       <input type="hidden" name="mode" value="batch" />
       {eligible.length === 0 && <p>No eligible confirmed orders awaiting shipping.</p>}

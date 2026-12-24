@@ -21,7 +21,7 @@ export async function GET(request: Request) {
       FROM orders WHERE created_at >= DATE_SUB(?, INTERVAL 1 DAY) AND created_at < DATE_ADD(?, INTERVAL 2 DAY)
       ORDER BY created_at,id`,[day,day]);
     const time = new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
-    const channels: Record<string,string> = {website:"Website",instagram:"Instagram",whatsapp:"WhatsApp",direct:"Direct Sale"};
+    const channels: Record<string,string> = {website:"Website",shopify:"Shopify",instagram:"Instagram",whatsapp:"WhatsApp",direct:"Direct Sale"};
     const rows = orders.filter(o=>salesDay(new Date(o.created_at))===day).map(o=>({
       time:time.format(new Date(o.created_at)), id:o.id,source:channels[o.source] ?? "Unknown",
       units:(JSON.parse(o.items_json) as {qty:number}[]).reduce((n,item)=>n+Number(item.qty),0),

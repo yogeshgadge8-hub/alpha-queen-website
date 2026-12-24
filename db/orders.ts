@@ -4,7 +4,7 @@ import { listProducts } from "@/db/catalog-state";
 
 export type OrderItem = { id: string; name: string; qty: number; price: number; regularPrice?: number };
 export type OrderInput = {
-  source: "website" | "instagram" | "whatsapp" | "direct";
+  source: "website" | "shopify" | "instagram" | "whatsapp" | "direct";
   customerName: string;
   customerEmail?: string;
   mobile: string;
@@ -104,7 +104,7 @@ function combinedItems(items: OrderItem[]) {
   return [...counts.values()].sort((a, b) => Number(a.id) - Number(b.id));
 }
 
-export async function createOrder(input: OrderInput, createGatewayOrder?: (id: string, total: number) => Promise<string>, checkoutId?: string, browserHash?: string): Promise<OrderRecord> {
+export async function createOrder(input: OrderInput, createGatewayOrder?: (id: string, total: number) => Promise<string>, checkoutId?: string, browserHash?: string, placedAt?: Date): Promise<OrderRecord> {
   await ensureSchema();
   if (input.source === "website" || createGatewayOrder) {
     for (const item of input.items) {
@@ -118,13 +118,14 @@ export async function createOrder(input: OrderInput, createGatewayOrder?: (id: s
   const subtotal = input.items.reduce((sum, item) => sum + item.price * item.qty, 0);
   const shipping = input.shipping ?? 0;
   const total = subtotal + shipping;
-  const createdAt = new Date();
+  const createdAt = placedAt ?? new Date();
   const initialStatus = input.paymentStatus !== "paid" ? "new" : input.source === "direct" ? "delivered" : "confirmed";
   const gatewayOrderId = await createGatewayOrder?.(id, total);
   const connection = await database().getConnection();
   try {
     await connection.beginTransaction();
-    if (input.source === "direct" && input.paymentStatus === "paid") {
+    if (input.source === "shopify" && (!/^AQ-SHP-\d+$/.test(id) || input.paymentStatus !== "paid" || createGatewayOrder)) throw Error("Invalid Shopify import");
+    if ((input.source === "direct" || input.source === "shopify") && input.paymentStatus === "paid") {
       for (const item of combinedItems(input.items)) {
         const [result] = await connection.execute<ResultSetHeader>(
           "UPDATE inventory SET stock = stock - ?, updated_at = ? WHERE product_id = ? AND stock >= ?",
@@ -141,7 +142,7 @@ export async function createOrder(input: OrderInput, createGatewayOrder?: (id: s
     if (gatewayOrderId && browserHash) await connection.execute(
       "INSERT INTO order_view_access (order_id, browser_hash) VALUES (?, ?)", [id, browserHash],
     );
-    if (gatewayOrderId && input.customerEmail) await connection.execute(
+    if ((gatewayOrderId || input.source === "shopify") && input.customerEmail) await connection.execute(
       "INSERT INTO order_confirmation_mail (order_id, recipient, updated_at) VALUES (?, ?, ?)",
       [id, input.customerEmail, createdAt],
     );
@@ -331,7 +332,7 @@ export async function deleteOrder(id: string) {
   if (!id.startsWith("AQ-")) throw new Error("Invalid order id");
   await ensureSchema();
   const [result] = await database().execute<import("mysql2/promise").ResultSetHeader>(
-    "DELETE FROM orders WHERE id = ? AND source <> 'direct' AND NOT EXISTS (SELECT 1 FROM razorpay_orders WHERE order_id = ?)", [id, id],
+    "DELETE FROM orders WHERE id = ? AND source NOT IN ('direct','shopify') AND NOT EXISTS (SELECT 1 FROM razorpay_orders WHERE order_id = ?)", [id, id],
   );
   if (!result.affectedRows) throw new Error("Order not found or protected from dummy deletion.");
 }
