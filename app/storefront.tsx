@@ -72,7 +72,7 @@ function HeroCover({ products, catalog, cover }: { products: Product[]; catalog:
     const poster = mainPhotos.find((photo) => photo.product.id === product.id)?.url;
     const state = catalog.find((row) => row.productId === product.id);
     return (state ? productPageMedia(state).media : []).filter((media) => media.type === "video")
-      .map((media) => ({ ...media, product, poster }));
+      .map((media) => ({ ...media, product, poster: videoPoster(media.id) ?? poster }));
   });
   const slides: (typeof photoSlides[number] & { poster?: string })[] = [...photoSlides.slice(0, 3), ...videoSlides, ...photoSlides.slice(3)];
   const count = slides.length;
@@ -215,6 +215,28 @@ function PromiseGallery({ products, catalog }: { products: Product[]; catalog: C
 }
 
 const hairCareVideo = "/videos/hair-care-combo-1080x1920.mp4";
+function videoPoster(id: number) {
+  return [71, 76, 81].includes(id) ? `/videos/poster-${id}.jpg` : undefined;
+}
+
+function ProductVideo({ media, name, featured = false }: {
+  media: CatalogState["media"][number]; name: string; featured?: boolean;
+}) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const [started, setStarted] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const poster = videoPoster(media.id);
+  return <div className="aq-reel">
+    <video ref={ref} poster={poster} controls playsInline autoPlay={featured} muted={featured}
+      preload={poster && !featured ? "none" : "metadata"} src={media.url}
+      onPlaying={() => setStarted(true)} onEnded={() => setStarted(false)}
+      onError={() => setFailed(true)} aria-label={name + " video"} />
+    {!started && !failed && <button type="button" aria-label={"Play " + name}
+      onClick={() => void ref.current?.play().catch(() => setStarted(true))}>▶</button>}
+    {failed && <a href={media.url}>Open video ↗</a>}
+  </div>;
+}
+
 function productPageMedia(state: CatalogState): CatalogState {
   if (state.productId !== 15) return state;
   return { ...state, media: state.media.filter((media) => media.id !== 70)
@@ -447,11 +469,11 @@ export default function Storefront({ detail }: { detail?: { product: Product; in
 
       {selected ? <>
         <nav className="product-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/#shop">All products</a> / <span>{selected.category}</span></nav>
-{selected && (() => { const state = catalogState.find((item) => item.productId === selected.id); const inStock = Boolean(!catalogError && state && state.stock > 0); const videos = state?.media.filter((media) => media.type === "video") ?? []; const featuredVideo = videos.find((media) => String(media.id) === detail?.videoId); return <section className="product-detail"><div className="product-media-column">{featuredVideo && <video key={featuredVideo.id} controls autoPlay muted playsInline preload="metadata" src={featuredVideo.url} aria-label={`${selected.name} video`} style={{ marginBottom: "1rem", scrollMarginTop: "8rem" }} /> }<ProductVisual product={selected} state={state} large /></div><div className="modal-info"><span className="kicker">{selected.category}</span><h1>{cardTitles[selected.id] ?? selected.name}</h1>
+{selected && (() => { const state = catalogState.find((item) => item.productId === selected.id); const inStock = Boolean(!catalogError && state && state.stock > 0); const videos = state?.media.filter((media) => media.type === "video") ?? []; const featuredVideo = videos.find((media) => String(media.id) === detail?.videoId); return <section className="product-detail"><div className="product-media-column">{featuredVideo && <ProductVideo key={featuredVideo.id} media={featuredVideo} name={selected.name} featured /> }<ProductVisual product={selected} state={state} large /></div><div className="modal-info"><span className="kicker">{selected.category}</span><h1>{cardTitles[selected.id] ?? selected.name}</h1>
         <div className="modal-price"><ProductPrice product={selected} /><small>{selected.size} · Inclusive of all taxes</small></div><div className="aq-order-actions">{inStock ? <a className="primary" style={{display:"inline-flex",alignItems:"center"}} href={"/whatsapp/cart?items="+selected.id} onClick={event=>{if(bagReady && cart.length<100){event.preventDefault();addToCart(selected);}}}>Add to cart</a> : <button className="primary" disabled>{catalogError?"Stock unavailable":"Out of stock"}</button>}{inStock && <a className="buy-now" href={`/checkout?items=${selected.id}`}>Buy it now</a>}</div>
         <button className="aq-save" type="button" aria-pressed={liked.includes(selected.id)} onClick={() => setLiked(items => items.includes(selected.id) ? items.filter(id => id !== selected.id) : [...items, selected.id])}>{liked.includes(selected.id) ? "♥ Saved to wishlist" : "♡ Save to wishlist"}</button>
         <div className="rating"><span>{state?.reviewCount ? "★★★★★" : ""}</span> {state?.reviewCount ? `${state.rating} (${state.reviewCount})` : "No approved reviews yet"}</div>{cardTitles[selected.id] && <p className="aq-full-name">{selected.name}</p>}{selected.description ? <p className="product-extra-copy">{selected.description}</p> : <p>{selected.subtitle}</p>}{localizedSelected && <dl className="localized-product-notes"><dt>{locale === "hi" ? "मुख्य सामग्री / कॉम्बो में शामिल वस्तुएँ" : "प्रमुख घटक / कॉम्बोमधील वस्तू"}</dt><dd>{localizedSelected.ingredients}</dd><dt>{locale === "hi" ? "फ़ायदे" : "फायदे"}</dt><dd>{localizedSelected.benefit}</dd></dl>}{selected.directions && <div><strong>{customerMessage(locale, "howToUse", "How to use")}</strong><p className="product-extra-copy">{(localizedCare?.directions ?? selected.directions).replaceAll("**", "")}</p></div>}{selected.precautions && <div><strong>{customerMessage(locale, "precautions", "Precautions")}</strong><p className="product-extra-copy">{localizedCare?.precautions ?? selected.precautions}</p></div>}<ul><li>{selected.size} pack</li><li>Prepaid online order</li><li>{catalogError ? "Stock check unavailable" : !state ? "Checking stock" : !inStock ? "Out of stock" : state.stock <= state.lowStockThreshold ? `Only ${state.stock} remaining` : `${state.stock} available`}</li></ul><button type="button" className="text-button" onClick={() => void shareProduct(selected)}>Share link</button><a className="text-button" href={`https://wa.me/919226313693?text=${encodeURIComponent("Hello Alpha Queen, I have a question about " + selected.name + ": https://alphaqueenofficial.com" + productPath(selected))}`} target="_blank" rel="noopener noreferrer">Ask on WhatsApp</a>
-        {videos.filter((media) => media.id !== featuredVideo?.id).map((media) => <video key={media.id} controls playsInline preload="none" src={media.url} />)}
+        {videos.filter((media) => media.id !== featuredVideo?.id).map((media) => <ProductVideo key={media.id} media={media} name={selected.name} />)}
         <div className="approved-reviews" id="product-reviews"><h3>Customer reviews</h3>{state?.reviews.length ? state.reviews.map((item) => <article key={item.id}><b>{"★".repeat(item.rating)}{"☆".repeat(5 - item.rating)} {item.title}</b><p>{item.text}</p><small>Verified purchase · {item.customerName}</small>{item.mediaUrl && (item.mediaType === "video" ? <video controls preload="metadata" src={item.mediaUrl} /> : <img src={item.mediaUrl} alt={`Review by ${item.customerName}`} />)}</article>) : <p>No approved customer reviews yet.</p>}</div><form className="review-form" onSubmit={submitReview}><h3>Write a verified review</h3><p>Only customers with a paid order can submit a rating.</p><div><input required placeholder="Paid order number (AQ-...)" value={review.orderId} onChange={(event) => setReview((current) => ({ ...current, orderId: event.target.value }))} /><input required inputMode="numeric" maxLength={10} placeholder="Registered mobile" value={review.mobile} onChange={(event) => setReview((current) => ({ ...current, mobile: event.target.value.replace(/\D/g, "") }))} /></div><div><input required placeholder="Your name" value={review.customerName} onChange={(event) => setReview((current) => ({ ...current, customerName: event.target.value }))} /><select value={review.rating} onChange={(event) => setReview((current) => ({ ...current, rating: event.target.value }))}>{[5,4,3,2,1].map((rating) => <option key={rating} value={rating}>{rating} stars</option>)}</select></div><input placeholder="Review title" value={review.title} onChange={(event) => setReview((current) => ({ ...current, title: event.target.value }))} /><textarea required minLength={10} placeholder="Share your experience" value={review.text} onChange={(event) => setReview((current) => ({ ...current, text: event.target.value }))} /><label className="review-file"><span>Upload review photo/video (optional, max 5 MB)</span><input type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm" onChange={(event) => setReviewFile(event.target.files?.[0] ?? null)} /></label><button>Submit rating for approval</button></form></div></section>; })()}
       </> : <>
 
