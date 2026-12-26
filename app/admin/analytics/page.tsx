@@ -5,6 +5,7 @@ import { salesDay, type emptySales } from "@/lib/sales-report";
 
 type Settings = { gstRate: number; packagingPerOrder: number; courierPerOrder: number; gatewayRate: number; gatewayGstRate: number; adsPerOrder: number; softwarePerOrder: number; otherPerOrder: number };
 type Analytics = {
+  traffic: {visitors:number; views:number; carts:number; checkouts:number; sources:{name:string; visitors:number}[]} | null;
   generatedAt: string; settings: Settings;
   report: ReturnType<typeof emptySales> & { from: string; to: string; daily: (ReturnType<typeof emptySales> & { date: string })[] };
   totals: { totalOrders: number; paidOrders: number; pendingOrders: number; lifetimeRevenue: number; lifetimeNetProfit: number; monthOrders: number; monthPaidOrders: number; monthRevenue: number; monthNetProfit: number; availableStock: number; inventoryCostValue: number; missingCostOrders: number };
@@ -67,6 +68,22 @@ export default function AnalyticsPage() {
         {report && <p>{report.from} to {report.to} (inclusive) · grouped by order date</p>}</header>
       </section>
       {report && <>
+        <section className="analytics-panel" id="traffic" aria-label="Website traffic">
+          <header><small>WEBSITE TRAFFIC · IST</small><h2>Website visitors</h2>
+            <p>वरील तारखांसाठी · मोजणी सुरू झाल्यापासून जास्तीत जास्त ९० दिवस. एक browser म्हणजे अंदाजे एक visitor. Admin visits वगळल्या आहेत.</p>
+          </header>
+          {data?.traffic ? <>
+            <div className="analytics-cards" style={{gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,200px),1fr))",margin:0}}>
+              {([["Unique visitors",data.traffic.visitors],["Page views",data.traffic.views],["Added to cart · visitors",data.traffic.carts],["Reached checkout · visitors",data.traffic.checkouts]] as const).map(([label,count]) =>
+                <article key={label}><span style={{fontSize:14}}>{label}</span><b>{count.toLocaleString("en-IN")}</b></article>)}
+            </div>
+            <div style={{padding:20,fontSize:14,lineHeight:1.7}}>
+              <strong>Visitors by source</strong>
+              {data.traffic.sources.length ? data.traffic.sources.map(s=><div key={s.name}>{s.name} · <b>{s.visitors}</b></div>) : <div>No tracked visits in this period.</div>}
+              <small>One visitor can come from multiple sources. Buy it now skips the cart. Checkout views are not payments.</small>
+            </div>
+          </> : <p role="status">Traffic report unavailable. Sales data is separate.</p>}
+        </section>
         <div className="analytics-cards"><article><small>PAID SALES</small><b>{money(report.revenue)}</b><span>{report.paid} paid / {report.orders} orders</span></article><article><small>ESTIMATED PROFIT</small><b className={report.profit < 0 ? "loss" : ""}>{money(report.profit)}</b><span>After all costs listed below</span></article><article><small>PAYMENT PENDING</small><b>{report.pending}</b><span>Excluded from sales and profit</span></article><article><small>AVAILABLE STOCK · CURRENT</small><b>{totals?.availableStock ?? 0}</b></article></div>
         {report.missingCost > 0 && <div className="analytics-warning">{report.missingCost} paid order(s) have missing purchase costs. Estimated profit may be overstated.</div>}
         <div className="analytics-grid">

@@ -1,5 +1,6 @@
 import type { RowDataPacket } from "mysql2/promise";
 import { database, ensureSchema } from "@/db/mysql";
+import { trafficReport } from "@/db/traffic";
 import { razorpayConfig } from "@/lib/razorpay";
 import { estimatedOrderGst } from "@/lib/report-product-gst";
 import { emptySales, reportRange, salesDay } from "@/lib/sales-report";
@@ -135,6 +136,7 @@ export async function analyticsSnapshot(query = new URLSearchParams()) {
   const inventoryCostValue = products.reduce((sum, product) => sum + Number(product.stock) * Number(product.purchase_cost), 0);
   return {
     generatedAt: new Date().toISOString(), settings,
+    traffic: await trafficReport(range).catch(() => null),
     report: { ...range, ...report, daily: [...days].sort(([a],[b]) => b.localeCompare(a)).map(([date, values]) => ({ date, ...values })) },
     totals: { totalOrders: orders.length, paidOrders: paid.length, pendingOrders: orders.filter((order) => order.payment_status === "pending" && order.status !== "cancelled").length,
       lifetimeRevenue: lifetime.revenue, lifetimeNetProfit: lifetime.netProfit, monthOrders: monthOrders.length, monthPaidOrders: monthPaid.length,

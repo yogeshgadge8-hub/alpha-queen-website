@@ -22,6 +22,8 @@ export default function PrivacyPage() {
       <p>We use this information to prepare checkout, verify payments, process and deliver orders, send order updates, answer questions, handle refunds or disputes, protect the service and keep accounting records. If you sign up for launch updates, we use your email for those updates.</p>
       <h2>Who receives it</h2>
       <p>We share relevant information with service providers for their part in the transaction: Razorpay for payment processing, delivery partners for shipping and tracking, Meta/WhatsApp for messages sent through WhatsApp, and hosting or email providers for operating the store. We may also disclose records when required by law. These providers may have their own privacy notices.</p>
+      <h2>Store traffic</h2>
+      <p>We use a random browser identifier renewed after 30 days to estimate visitors, page views, referral channels, cart additions and checkout visits. Our traffic table stores daily counts for up to 90 days, without names, contact details, full URLs or IP addresses. Clearing site storage resets the identifier. Enable Do Not Track or Global Privacy Control to opt out. We also skip this measurement if you decline our ad measurement prompt.</p>
       <h2>Retention and your choices</h2>
       <p>We retain information as needed for orders, support and applicable record-keeping obligations. You can email us to request access, correction or deletion, raise a privacy concern, or withdraw consent where applicable. Some records may need to be kept for legal, accounting or dispute-resolution purposes. We may ask for enough information to verify your request.</p>
       <h2>Contact</h2>

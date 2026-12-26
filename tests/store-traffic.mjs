@@ -1,0 +1,15 @@
+import assert from "node:assert/strict";
+import { trafficPage, trafficSource } from "../lib/store-traffic.ts";
+const source = (query, ref = "") => trafficSource(query, ref, "alphaqueenofficial.com");
+assert.equal(source("?utm_source=ig&fbclid=123"), "Instagram");
+assert.equal(source("?fbclid=123"), "Meta");
+assert.equal(source("", "https://l.facebook.com/"), "Facebook");
+assert.equal(source("?utm_source=whatsapp"), "WhatsApp");
+assert.equal(source("", "https://www.google.co.in/search"), "Google");
+assert.equal(source("", "https://alphaqueenofficial.com/"), "Direct / unknown");
+assert.equal(source("", "https://notfacebook.com/"), "Other");
+assert.equal(trafficPage("/products/de-pigment-skincare-value-combo-13"), "Product 13");
+assert.equal(trafficPage("/checkout"), "Checkout");
+assert.equal(trafficPage("/"), "Home");
+assert.equal(trafficPage("/admin/orders"), null);
+assert.equal(trafficPage("/your-orders"), null);

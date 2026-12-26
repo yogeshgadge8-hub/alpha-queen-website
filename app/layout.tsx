@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import StoreTraffic from "./store-traffic";
 
 // The storefront changes frequently while products and launch content are being prepared.
 // Rendering dynamically prevents Hostinger's CDN from caching HTML that points to removed
@@ -68,5 +69,5 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     ],
   };
 
-  return <html lang="en"><body><script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }} />{children}</body></html>;
+  return <html lang="en"><body><script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }} /><StoreTraffic />{children}</body></html>;
 }
