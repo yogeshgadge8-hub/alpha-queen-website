@@ -105,6 +105,15 @@ html:has(.aq .header--showcase){scroll-padding-top:0}
 .aq .aq-order-actions{display:grid;gap:10px}
 .aq .aq-order-actions :is(.primary,.buy-now){width:100%;min-height:48px;justify-content:center;margin:0;border:1px solid var(--teal);border-radius:28px;text-transform:none;letter-spacing:0;font-size:16px;color:var(--teal);background:white}
 .aq .aq-order-actions .buy-now{background:var(--teal);color:white}
+.aq .aq-combo-checkout { display:none; }
+@media(max-width:760px) {
+  .aq .aq-combo-checkout {
+    display:flex; align-items:center; justify-content:center; gap:12px;
+    width:92%; min-height:48px; margin:0 auto 12px;
+    background:var(--teal); color:white; border-radius:28px;
+    font-size:17px; font-weight:700; text-decoration:none;
+  }
+}
 .aq .aq-save{padding:12px 0;background:none;border:0;color:var(--teal)}
 .aq .aq-reel{
   position:relative;

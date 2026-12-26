@@ -471,6 +471,12 @@ export default function Storefront({ detail }: { detail?: { product: Product; in
 
       {selected ? <>
         <nav className="product-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/#shop">All products</a> / <span>{selected.category}</span></nav>
+        {selected.id === 13 && !catalogError && catalogState.some(item => item.productId === selected.id && item.stock > 0) && (
+          <a className="aq-combo-checkout" href={`/checkout?items=${selected.id}`}>
+            <span>Buy Now · ₹{selected.price.toLocaleString("en-IN")}</span>
+            <span aria-hidden="true">→</span>
+          </a>
+        )}
 {selected && (() => { const state = catalogState.find((item) => item.productId === selected.id); const inStock = Boolean(!catalogError && state && state.stock > 0); const videos = state?.media.filter((media) => media.type === "video") ?? []; const featuredVideo = videos.find((media) => String(media.id) === detail?.videoId); return <section className="product-detail"><div className="product-media-column">{featuredVideo && <ProductVideo key={featuredVideo.id} media={featuredVideo} name={selected.name} featured /> }<ProductVisual product={selected} state={state} large /></div><div className="modal-info"><span className="kicker">{selected.category}</span><h1>{cardTitles[selected.id] ?? selected.name}</h1>
         <div className="modal-price"><ProductPrice product={selected} /><small>{selected.size} · Inclusive of all taxes</small></div><div className="aq-order-actions">{inStock ? <a className="primary" style={{display:"inline-flex",alignItems:"center"}} href={"/whatsapp/cart?items="+selected.id} onClick={event=>{if(bagReady && cart.length<100){event.preventDefault();addToCart(selected);}}}>Add to cart</a> : <button className="primary" disabled>{catalogError?"Stock unavailable":"Out of stock"}</button>}{inStock && <a className="buy-now" href={`/checkout?items=${selected.id}`}>Buy it now</a>}</div>
         <button className="aq-save" type="button" aria-pressed={liked.includes(selected.id)} onClick={() => setLiked(items => items.includes(selected.id) ? items.filter(id => id !== selected.id) : [...items, selected.id])}>{liked.includes(selected.id) ? "♥ Saved to wishlist" : "♡ Save to wishlist"}</button>
