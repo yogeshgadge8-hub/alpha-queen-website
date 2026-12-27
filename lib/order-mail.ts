@@ -64,22 +64,22 @@ export async function deliverSpeedPostShippedEmail(orderId: string) {
   const db = database();
   const [claim] = await db.execute<ResultSetHeader>(`INSERT IGNORE INTO order_speed_post_mail (order_id, status, updated_at)
     SELECT o.id, 'sending', UTC_TIMESTAMP(3) FROM orders o
-    JOIN order_speed_post s ON s.order_id = o.id JOIN order_confirmation_mail m ON m.order_id = o.id
-    WHERE o.id = ? AND o.source <> 'direct' AND o.status = 'shipped' AND o.payment_status = 'paid' AND m.recipient <> ''`, [orderId]);
+    LEFT JOIN order_speed_post s ON s.order_id = o.id LEFT JOIN delhivery_bookings d ON d.order_id=o.id LEFT JOIN cod_deposits c ON c.order_id=o.id JOIN order_confirmation_mail m ON m.order_id = o.id
+    WHERE o.id = ? AND o.source <> 'direct' AND o.status = 'shipped' AND (o.payment_status='paid' OR c.captured_at IS NOT NULL) AND (s.awb IS NOT NULL OR d.awb IS NOT NULL) AND m.recipient <> ''`, [orderId]);
   if (!claim.affectedRows) return;
   let status = "failed";
   try {
-    const [rows] = await db.execute<(RowDataPacket & { recipient: string; awb: string })[]>(`
-      SELECT m.recipient, s.awb FROM orders o JOIN order_speed_post s ON s.order_id = o.id
+    const [rows] = await db.execute<(RowDataPacket & { recipient: string; delhivery: string | null; awb: string })[]>(`
+      SELECT m.recipient, d.awb AS delhivery, s.awb FROM orders o LEFT JOIN order_speed_post s ON s.order_id = o.id LEFT JOIN delhivery_bookings d ON d.order_id=o.id LEFT JOIN cod_deposits c ON c.order_id=o.id
       JOIN order_confirmation_mail m ON m.order_id = o.id
-      WHERE o.id = ? AND o.status = 'shipped' AND o.payment_status = 'paid'`, [orderId]);
+      WHERE o.id = ? AND o.status = 'shipped' AND (o.payment_status='paid' OR c.captured_at IS NOT NULL) AND (s.awb IS NOT NULL OR d.awb IS NOT NULL)`, [orderId]);
     if (!rows[0]) return;
     const result = await smtpTransport(password).sendMail({
       from: { name: "Alpha Queen Cosmetics", address: sender },
       to: { name: "", address: rows[0].recipient },
       subject: `Alpha Queen – Order ${orderId} has shipped`,
       messageId: `<speedpost.${orderId}@alphaqueenofficial.com>`,
-      text: `Your Alpha Queen order ${orderId} has shipped with India Post Speed Post.\n\nArticle number (AWB): ${rows[0].awb}\nTrack your parcel: https://www.indiapost.gov.in/\nEnter the article number in Track and Trace.\n\nQuestions? Reply to this email.`,
+      text: rows[0].delhivery ? `Your Alpha Queen order ${orderId} has shipped with Delhivery. AWB: ${rows[0].delhivery} · Track: https://www.delhivery.com/track/package/${rows[0].delhivery}` : `Your Alpha Queen order ${orderId} has shipped with India Post Speed Post.\n\nArticle number (AWB): ${rows[0].awb}\nTrack your parcel: https://www.indiapost.gov.in/\nEnter the article number in Track and Trace.\n\nQuestions? Reply to this email.`,
     });
     if (!result.accepted.length) throw new Error("The mail server did not accept the shipment email");
     status = "sent";

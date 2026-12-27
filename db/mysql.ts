@@ -83,6 +83,19 @@ async function initializeSchema() {
     payment_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL UNIQUE
   ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
 
+  await db.query(`CREATE TABLE IF NOT EXISTS delhivery_bookings (
+    order_id VARCHAR(40) PRIMARY KEY,
+    awb VARCHAR(24) UNIQUE,
+    created_at DATETIME NOT NULL,
+    FOREIGN KEY (order_id) REFERENCES orders(id)
+  ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
+  await db.query(`CREATE TABLE IF NOT EXISTS cod_deposits (
+    order_id VARCHAR(40) PRIMARY KEY,
+    advance_rupees INT UNSIGNED NOT NULL,
+    captured_at DATETIME NULL,
+    collected_at DATETIME NULL
+  ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
+
   await db.query(`CREATE TABLE IF NOT EXISTS order_view_access (
     order_id VARCHAR(40) PRIMARY KEY,
     browser_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,

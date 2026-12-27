@@ -17,7 +17,7 @@ const titles: Record<string, string> = {
 };
 
 type OrderView = RowDataPacket & {
-  id: string; status: string; payment_status: string; total: number; created_at: Date; items_json: string; speed_post_awb: string | null;
+  id: string; status: string; advance_rupees: number | null; captured_at: Date | null; payment_status: string; total: number; created_at: Date; items_json: string; delhivery_awb: string | null; speed_post_awb: string | null;
 };
 
 export default async function YourOrdersPage() {
@@ -37,8 +37,10 @@ export default async function YourOrdersPage() {
     try {
       await ensureSchema();
       [orders] = await database().execute<OrderView[]>(
-        `SELECT o.id, o.status, o.payment_status, o.total, o.created_at, o.items_json, s.awb AS speed_post_awb
+        `SELECT d.awb AS delhivery_awb, c.advance_rupees, c.captured_at, o.id, o.status, o.payment_status, o.total, o.created_at, o.items_json, s.awb AS speed_post_awb
          FROM order_view_access a JOIN orders o ON o.id = a.order_id
+         LEFT JOIN delhivery_bookings d ON d.order_id=o.id
+         LEFT JOIN cod_deposits c ON c.order_id=o.id
          LEFT JOIN order_speed_post s ON s.order_id = o.id
          WHERE a.browser_hash = ? ORDER BY o.created_at DESC LIMIT 50`, [orderBrowserHash(token)],
       );
@@ -56,9 +58,10 @@ export default async function YourOrdersPage() {
           const index = steps.indexOf(order.status);
           return <article key={order.id} id={order.id} className="your-order-card">
             <h2>{order.id}</h2>
-            <p>{new Intl.DateTimeFormat(`${locale}-IN`, { dateStyle: "medium", timeZone: "Asia/Kolkata" }).format(order.created_at)} · {order.payment_status === "paid" ? t("paid", "Paid") : t("paymentPending", "Payment pending")} · ₹{Number(order.total).toLocaleString("en-IN")}</p>
+            <p>{new Intl.DateTimeFormat(`${locale}-IN`, { dateStyle: "medium", timeZone: "Asia/Kolkata" }).format(order.created_at)} · {order.payment_status === "paid" ? t("paid", "Paid") : order.captured_at ? (order.status==="cancelled" ? "COD advance received · check refund with support" : `Advance ₹${order.advance_rupees} received · COD balance ₹${Number(order.total)-Number(order.advance_rupees)}`) : t("paymentPending", "Payment pending")} · ₹{Number(order.total).toLocaleString("en-IN")}</p>
             <ul>{items.map((item, i) => <li key={i}>{item.qty} × {item.name}</li>)}</ul>
             <h3>{t("orderStatus", "Order status")}: {statusLabel(order.status)}</h3>
+            {order.delhivery_awb && ["shipped","delivered"].includes(order.status) && <p><a href={"https://www.delhivery.com/track/package/"+order.delhivery_awb}>Track Delhivery · {order.delhivery_awb}</a></p>}
             {order.speed_post_awb && ["shipped", "delivered"].includes(order.status) && <p>
               India Post Speed Post · Article number: <strong>{order.speed_post_awb}</strong>{" "}
               <a href="https://www.indiapost.gov.in/" target="_blank" rel="noopener noreferrer">Track on India Post ↗</a>

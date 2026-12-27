@@ -16,6 +16,9 @@ export type OrderInput = {
   state: string;
   items: OrderItem[];
   shipping?: number;
+  delhivery?: string;
+  codAdvance?: number;
+  codCaptured?: boolean;
   paymentStatus?: "pending" | "paid";
   note?: string;
 };
@@ -138,6 +141,10 @@ export async function createOrder(input: OrderInput, createGatewayOrder?: (id: s
     (id, source, status, customer_name, mobile, address_line1, address_line2, landmark, pincode, city, state, items_json, subtotal, shipping, total, payment_status, note, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [id, input.source, initialStatus, input.customerName, input.mobile, input.addressLine1, input.addressLine2 ?? "", input.landmark ?? "", input.pincode, input.city, input.state, JSON.stringify(input.items), subtotal, shipping, total, input.paymentStatus ?? "pending", input.note ?? "", createdAt]);
+    if (input.codAdvance) {
+      if (!gatewayOrderId || input.codAdvance !== 150 || total <= input.codAdvance) throw Error("Invalid COD deposit");
+      await connection.execute("INSERT INTO cod_deposits (order_id, advance_rupees) VALUES (?, ?)", [id, input.codAdvance]);
+    }
     if (gatewayOrderId) await connection.execute("INSERT INTO razorpay_orders (order_id, gateway_order_id) VALUES (?, ?)", [id, gatewayOrderId]);
     if (gatewayOrderId && browserHash) await connection.execute(
       "INSERT INTO order_view_access (order_id, browser_hash) VALUES (?, ?)", [id, browserHash],
@@ -160,12 +167,14 @@ export async function listOrders(day?: string): Promise<OrderRecord[]> {
   await ensureSchema();
   const [rows] = await database().query<(OrderRow & { customer_email: string | null; speed_post_awb: string | null })[]>(
     day
-      ? "SELECT o.*, m.recipient AS customer_email, s.awb AS speed_post_awb FROM orders o LEFT JOIN order_confirmation_mail m ON m.order_id = o.id LEFT JOIN order_speed_post s ON s.order_id = o.id WHERE o.created_at >= DATE_SUB(?, INTERVAL 1 DAY) AND o.created_at < DATE_ADD(?, INTERVAL 2 DAY) ORDER BY o.created_at DESC, o.id DESC"
-      : "SELECT o.*, m.recipient AS customer_email, s.awb AS speed_post_awb FROM orders o LEFT JOIN order_confirmation_mail m ON m.order_id = o.id LEFT JOIN order_speed_post s ON s.order_id = o.id ORDER BY o.created_at DESC LIMIT 500",
+      ? "SELECT o.*, d.order_id AS booking, d.awb AS delhivery_awb, c.advance_rupees, c.captured_at, m.recipient AS customer_email, s.awb AS speed_post_awb FROM orders o LEFT JOIN delhivery_bookings d ON d.order_id=o.id LEFT JOIN cod_deposits c ON c.order_id=o.id LEFT JOIN order_confirmation_mail m ON m.order_id = o.id LEFT JOIN order_speed_post s ON s.order_id = o.id WHERE o.created_at >= DATE_SUB(?, INTERVAL 1 DAY) AND o.created_at < DATE_ADD(?, INTERVAL 2 DAY) ORDER BY o.created_at DESC, o.id DESC"
+      : "SELECT o.*, d.order_id AS booking, d.awb AS delhivery_awb, c.advance_rupees, c.captured_at, m.recipient AS customer_email, s.awb AS speed_post_awb FROM orders o LEFT JOIN delhivery_bookings d ON d.order_id=o.id LEFT JOIN cod_deposits c ON c.order_id=o.id LEFT JOIN order_confirmation_mail m ON m.order_id = o.id LEFT JOIN order_speed_post s ON s.order_id = o.id ORDER BY o.created_at DESC LIMIT 500",
     day ? [day, day] : [],
   );
   return rows.map((row) => ({
     id: row.id, source: row.source, status: row.status, customerName: row.customer_name, mobile: row.mobile,
+    delhivery: row.booking ? row.delhivery_awb || "pending" : undefined,
+    codAdvance: Number(row.advance_rupees) || undefined, codCaptured: !!row.captured_at,
     customerEmail: row.customer_email ?? undefined,
     speedPostAwb: row.speed_post_awb ?? undefined,
     addressLine1: row.address_line1, addressLine2: row.address_line2, landmark: row.landmark, pincode: row.pincode,
@@ -180,7 +189,7 @@ export async function advanceWorkerOrder(id: string, from: string, to: string) {
   if (!["confirmed:packed","packed:shipped","shipped:delivered"].includes(`${from}:${to}`)) throw new Error("Invalid dispatch step.");
   await ensureSchema();
   const [result] = await database().execute<ResultSetHeader>(`UPDATE orders SET status=?
-    WHERE id=? AND source<>'direct' AND
+    WHERE id=? AND source<>'direct' AND NOT EXISTS (SELECT 1 FROM delhivery_bookings d WHERE d.order_id=orders.id AND d.awb IS NULL) AND
     ((status=? AND (payment_status='paid' OR note LIKE '[COD] %')) OR (?='packed' AND status='new' AND note LIKE '[COD] %'))`,[to,id,from,to]);
   if (!result.affectedRows) throw new Error("This order is not ready for that dispatch step.");
 }
@@ -188,6 +197,17 @@ export async function advanceWorkerOrder(id: string, from: string, to: string) {
 export async function updateOrderStatus(id: string, status: string) {
   if (!("new confirmed packed shipped delivered cancelled".split(" ")).includes(status)) throw new Error("Invalid order status");
   await ensureSchema();
+  const [cod] = await database().execute<RowDataPacket[]>("SELECT order_id FROM cod_deposits WHERE order_id=?", [id]);
+  if (cod.length) {
+    const from: Record<string,string[]> = {packed:["confirmed"], shipped:["packed"], delivered:["shipped"], cancelled:["new","confirmed","packed"]};
+    const allowed = from[status];
+    if (!Array.isArray(allowed)) throw Error("Invalid COD transition");
+    const [result] = await database().execute<ResultSetHeader>(
+      `UPDATE orders o JOIN cod_deposits c ON o.id=c.order_id SET o.status=? WHERE o.id=? AND o.status IN (${allowed.map(()=>"?").join(",")}) AND (c.captured_at IS NOT NULL OR ?='cancelled') AND NOT EXISTS (SELECT 1 FROM delhivery_bookings d WHERE d.order_id=o.id AND (d.awb IS NULL OR ?='cancelled'))`,
+      [status,id,...allowed,status,status]);
+    if (!result.affectedRows) throw Error("Check COD advance and current dispatch status");
+    return;
+  }
   const [direct] = await database().query<OrderRow[]>("SELECT id FROM orders WHERE id = ? AND source = 'direct'", [id]);
   if (direct.length) throw new Error("A completed direct sale cannot be changed through dispatch status.");
   if (["confirmed", "packed", "shipped", "delivered"].includes(status)) {
@@ -195,7 +215,9 @@ export async function updateOrderStatus(id: string, status: string) {
     if (!rows[0]) throw new Error("Order not found");
     if (rows[0].payment_status !== "paid") throw new Error("Confirm payment before moving this order forward");
   }
-  await database().execute("UPDATE orders SET status = ? WHERE id = ?", [status, id]);
+  const [updated] = await database().execute<ResultSetHeader>(`UPDATE orders SET status=? WHERE id=? AND NOT EXISTS (
+    SELECT 1 FROM delhivery_bookings d WHERE d.order_id=orders.id AND (d.awb IS NULL OR ? NOT IN ('shipped','delivered'))) `,[status,id,status]);
+  if(!updated.affectedRows) throw Error("Check courier booking before changing status");
 }
 
 export async function findRazorpayOrder(gatewayOrderId: string) {
@@ -209,9 +231,9 @@ export async function findRazorpayOrder(gatewayOrderId: string) {
 export async function storedCheckout(id: string) {
   await ensureSchema();
   const [rows] = await database().execute<(RowDataPacket & {
-    gateway_order_id: string; total: number; payment_status: string; status: string;
-  })[]>(`SELECT gateway_order_id, total, payment_status, status
-    FROM orders JOIN razorpay_orders ON razorpay_orders.order_id = orders.id WHERE orders.id = ?`, [id]);
+    advance_rupees: number | null; captured_at: Date | null; gateway_order_id: string; total: number; payment_status: string; status: string;
+  })[]>(`SELECT advance_rupees, captured_at, gateway_order_id, total, payment_status, status
+    FROM orders JOIN razorpay_orders ON razorpay_orders.order_id = orders.id LEFT JOIN cod_deposits c ON c.order_id=orders.id WHERE orders.id = ?`, [id]);
   return rows[0];
 }
 
@@ -228,14 +250,16 @@ export async function confirmOrderPayment(id: string, payment?: { id: string; or
       "SELECT gateway_order_id, payment_id FROM razorpay_orders WHERE order_id = ?", [id],
     );
     const gateway = gatewayRows[0];
+    const [deposits] = await connection.execute<RowDataPacket[]>("SELECT * FROM cod_deposits WHERE order_id=? FOR UPDATE", [id]);
+    const deposit = deposits[0];
     if (payment) {
       if (!gateway || gateway.gateway_order_id !== payment.order_id ||
-        payment.currency !== "INR" || payment.amount !== Number(order.total) * 100 || payment.status !== "captured" ||
+        payment.currency !== "INR" || payment.amount !== Number(deposit?.advance_rupees ?? order.total) * 100 || payment.status !== "captured" ||
         (gateway.payment_id && gateway.payment_id !== payment.id)) throw new Error("Payment does not match this order");
     } else if (gateway) {
       throw new Error("This order requires Razorpay payment verification");
     }
-    if (order.payment_status === "paid") { await connection.commit(); return { needsStockReview: order.status === "new" || order.status === "cancelled" }; }
+    if (deposit?.captured_at || order.payment_status === "paid") { await connection.commit(); return { needsStockReview: order.status === "new" || order.status === "cancelled" }; }
     let needsStockReview = order.status === "cancelled";
     if (order.source !== "direct" && (order.source === "website" || gateway)) {
       const items = combinedItems(JSON.parse(order.items_json) as OrderItem[]);
@@ -253,6 +277,13 @@ export async function confirmOrderPayment(id: string, payment?: { id: string; or
       }
     }
     if (payment) await connection.execute("UPDATE razorpay_orders SET payment_id = ? WHERE order_id = ?", [payment.id, id]);
+    if (deposit) {
+      await connection.execute("UPDATE cod_deposits SET captured_at=NOW() WHERE order_id=?", [id]);
+      await connection.execute("UPDATE orders SET status=?, note=? WHERE id=?",
+        [needsStockReview ? order.status : "confirmed", needsStockReview ? "COD advance received; hold for review" : "COD advance received", id]);
+      await connection.commit();
+      return { needsStockReview };
+    }
     const note = needsStockReview ? "Razorpay payment captured; check stock or cancellation before fulfilment. Stock was not deducted." : "";
     await connection.execute("UPDATE orders SET payment_status = 'paid', status = ?, note = CONCAT_WS(' ', NULLIF(note, ''), NULLIF(?, '')) WHERE id = ?",
       [needsStockReview ? order.status : "confirmed", note, id]);
@@ -262,6 +293,14 @@ export async function confirmOrderPayment(id: string, payment?: { id: string; or
     await connection.rollback();
     throw error;
   } finally { connection.release(); }
+}
+
+export async function recordCodCollection(id: string) {
+  await ensureSchema();
+  const [result] = await database().execute<ResultSetHeader>(
+    `UPDATE orders o JOIN cod_deposits c ON o.id=c.order_id SET o.payment_status='paid', c.collected_at=NOW(), o.note='COD collected'
+     WHERE o.id=? AND o.status='delivered' AND o.payment_status='pending' AND c.captured_at IS NOT NULL AND c.collected_at IS NULL`, [id]);
+  if (!result.affectedRows) throw Error("Only delivered COD orders with a verified advance can be settled");
 }
 
 export async function cancelDirectSale(id: string) {

@@ -1,4 +1,6 @@
-import { advanceWorkerOrder, cancelDirectSale, completeDirectHandover, confirmOrderPayment, createOrder, deleteOrder, listOrders, storedCheckout, updateOrderStatus, validateOrder } from "@/db/orders";
+import { serviceable } from "@/lib/delhivery";
+import { checkoutQuote, codAvailable } from "@/lib/cod";
+import { recordCodCollection, advanceWorkerOrder, cancelDirectSale, completeDirectHandover, confirmOrderPayment, createOrder, deleteOrder, listOrders, storedCheckout, updateOrderStatus, validateOrder } from "@/db/orders";
 import { directPaymentPath } from "@/lib/direct-payment";
 import { currentAdmin, currentOrderUser } from "@/db/admin-auth";
 import { razorpayConfig, razorpayRequest, type RazorpayOrder } from "@/lib/razorpay";
@@ -68,18 +70,27 @@ export async function POST(request: Request) {
       return Response.json({ order: await createOrder(input) }, { status: 201 });
     }
     if (!config) return Response.json({ error: "Online payments are not available yet" }, { status: 503 });
+    const cod = body.cod === true;
+    if (cod) {
+      if (!codAvailable(input.pincode) || body.codConsent !== true) throw Error("Check COD availability and confirm the terms");
+      const quote = checkoutQuote(input.items.reduce((s,i)=>s+i.price*i.qty,0),input.items.reduce((s,i)=>s+i.qty,0),true);
+      if (!await serviceable(input.pincode,true,quote.balance).catch(()=>false)) throw Error("COD unavailable for this PIN. Try prepaid.");
+      input.shipping = quote.fee;
+      input.codAdvance = quote.advance;
+    }
     const resume = async () => {
       if (!cart) return null;
       const existing = await storedCheckout(cart.orderId);
       if (!existing) return null;
-      if (existing.payment_status === "paid") {
+      if (!!existing.advance_rupees !== cod) throw Error("Payment method already selected. Request a new link.");
+      if (existing.captured_at || existing.payment_status === "paid") {
         return Response.json({ order: { id: cart.orderId }, paid: true, needsStockReview: ["new", "cancelled"].includes(existing.status) });
       }
       if (existing.status === "cancelled" || Number(existing.total) !== body.expectedTotal) {
         return Response.json({ error: "Request a fresh checkout link in the original chat." }, { status: 409 });
       }
       return Response.json({ order: { id: cart.orderId }, checkout: {
-        key: config.keyId, id: existing.gateway_order_id, amount: Number(existing.total) * 100, currency: "INR",
+        key: config.keyId, id: existing.gateway_order_id, amount: Number(existing.advance_rupees ?? existing.total) * 100, currency: "INR",
       } });
     };
     const existing = await resume();
@@ -88,7 +99,7 @@ export async function POST(request: Request) {
     let gatewayOrder!: RazorpayOrder;
     const createGatewayOrder = async (id: string, total: number) => {
       if (body.expectedTotal !== total) throw new Error("Your cart total changed. Refresh checkout before paying.");
-      const amount = total * 100;
+      const amount = (input.codAdvance ?? total) * 100;
       gatewayOrder = await razorpayRequest<RazorpayOrder>("orders", { amount, currency: "INR", receipt: id });
       if (!/^order_[a-zA-Z0-9]+$/.test(gatewayOrder.id) ||
           gatewayOrder.amount !== amount || gatewayOrder.currency !== "INR") {
@@ -130,6 +141,7 @@ export async function PATCH(request: Request) {
       try {
         const [result] = await database().execute<ResultSetHeader>(`INSERT INTO order_speed_post (order_id, awb)
           SELECT id, ? FROM orders WHERE id = ? AND source <> 'direct' AND status IN ('packed','shipped','delivered')
+          AND NOT EXISTS (SELECT 1 FROM delhivery_bookings WHERE order_id=orders.id)
           AND NOT EXISTS (SELECT 1 FROM order_speed_post WHERE order_id = orders.id)`, [awb, body.id]);
         if (!result.affectedRows) throw new Error("Order must be packed or shipped and must not already have a saved India Post AWB.");
       } catch (error) {
@@ -148,7 +160,8 @@ export async function PATCH(request: Request) {
       if (body.status === "shipped") scheduleSpeedPostEmail(body.id);
       return Response.json({ok:true});
     }
-    if (body.action === "confirm-payment") await confirmOrderPayment(body.id);
+    if (body.action === "collect-cod") await recordCodCollection(body.id);
+    else if (body.action === "confirm-payment") await confirmOrderPayment(body.id);
     else if (body.action === "cancel-direct-sale") await cancelDirectSale(body.id);
     else if (body.action === "complete-direct-handover") await completeDirectHandover(body.id);
     else {
