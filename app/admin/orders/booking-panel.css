@@ -7,5 +7,6 @@
 .aq-book button,.aq-book-link{border:none;background:#10524a;color:white;border-radius:6px;padding:12px;font-size:14px;font-weight:700;cursor:pointer;min-height:43px}
 .aq-book button:disabled{background:#526b66;opacity:.65;cursor:not-allowed}
 .aq-rates>div{flex:1 1 140px;background:white;padding:12px;border-radius:8px}.aq-rates b{display:block;font-size:21px;margin-top:4px}
+.aq-book .aq-direct{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid #b7d6cd}.aq-direct span{flex:1 1 220px;line-height:1.5}.aq-book .aq-direct button:enabled{background:#954019}
 .aq-book summary,.aq-book a{text-decoration:underline;cursor:pointer}
 .aq-book details input{max-width:140px}

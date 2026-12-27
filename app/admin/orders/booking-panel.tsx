@@ -16,6 +16,7 @@ export function blocked(o:Row){
 export function BookingPanel({orders,refresh,selected,choose}:{orders:Row[];refresh:()=>Promise<void>;selected:string;choose:(id:string)=>void}){
  const list=orders.filter(o=>o.source!=="direct"&&!o.delhivery&&!o.speedPostAwb&&!["shipped","cancelled","delivered"].includes(o.status));
  const order=list.find(o=>o.id===selected);
+ const booked=orders.find(o=>o.id===selected)?.delhivery;
  return <section className="aq-book no-print" id="courier-booking">
  <div className="aq-top"><h2>Courier Booking</h2><span>Pickup · 410504</span></div>
  <p>India Post Parcel vs Delhivery Surface · दर पाहण्यासाठी ऑर्डर आवश्यक नाही.</p>
@@ -25,6 +26,7 @@ export function BookingPanel({orders,refresh,selected,choose}:{orders:Row[];refr
  {selected&&!order&&<option value={selected}>Check order status — unavailable</option>}
  {list.map(o=><option key={o.id} value={o.id}>{o.id} · {o.customerName} · {o.status}</option>)}
  </select></label>
+ {booked && <p role="status">{booked==="pending"?"Booking pending — check Delhivery One before retrying.":<a target="_blank" rel="noopener" href={"https://www.delhivery.com/track/package/"+booked}>Booked · Delhivery AWB {booked}</a>}</p>}
  <Compare key={selected+":"+order?.status+":"+order?.pincode+":"+order?.paymentStatus} order={order} refresh={refresh}/>
  <PinCheck/>
  </section>
@@ -34,13 +36,21 @@ function Compare({order,refresh}:{order?:Row;refresh:()=>Promise<void>}){
  const [rate,setRate]=useState<number|null>(null),[post,setPost]=useState<number|null>(null);
  const [manual,setManual]=useState(false);
  const form=useRef<HTMLFormElement>(null);
+ const sending=useRef(false);
  const balance=order?.codAdvance?order.total-order.codAdvance:0;
  const money=(n:number)=>"₹"+n.toFixed(2);
  const reason=order?blocked(order):"Select a paid or advance-verified Packed order to book.";
  function clear(){setRate(null);setMessage("");setPost(null)}
  async function run(book:boolean){
    const el=form.current;
-   if(!el||busy||!el.reportValidity())return;
+   if(!el||busy||sending.current)return;
+   if(book){
+     if(!order||reason)return;
+     for(const name of ["weight","length","width","height"]){
+       const field=el.elements.namedItem(name) as HTMLInputElement;
+       if(!field.reportValidity())return;
+     }
+   } else if(!el.reportValidity())return;
    const data=new FormData(el);
    const pin=String(data.get("pin"));
    const weight=Number(data.get("weight")),length=Number(data.get("length")),width=Number(data.get("width")),height=Number(data.get("height"));
@@ -48,7 +58,8 @@ function Compare({order,refresh}:{order?:Row;refresh:()=>Promise<void>}){
    if((dims>0&&dims<3)||(book&&dims!==3)){clear();setMessage("Enter all three packed dimensions in cm.");return}
    const grams=Math.max(weight,Math.ceil(length*width*height/5));
    const due=order?balance:Number(data.get("due"));
-   if(book&&(!order||reason||!rate||!confirm("Book Delhivery Surface for "+order.id+" to "+pin+"? Estimate "+money(rate)+" · "+(due?"Collect "+money(due):"Prepaid")+". Actual charges may vary. Arrange pickup separately.")))return;
+   if(book&&grams>30000){setMessage("Chargeable weight exceeds 30 kg.");return}
+   sending.current=true;
    setBusy(true);setMessage("");
    try{
      if(book){
@@ -64,9 +75,9 @@ function Compare({order,refresh}:{order?:Row;refresh:()=>Promise<void>}){
      const result=await r.json();
      if(!r.ok||!result.amount){setMessage(r.ok?"Delhivery unavailable for this PIN or payment mode.":"Rate unavailable. Check Delhivery One.");return}
      setRate(result.amount);
-     setMessage("Delhivery chargeable weight: "+grams+" g"+(dims?"":" · Weight only. Add dimensions before booking."));
+     setMessage("Delhivery chargeable weight: "+grams+" g"+(dims?"":" · Weight only. Add dimensions before booking.")+(!zone&&!manual?" Select a postal zone to compare with India Post.":""));
    }catch{setMessage(book?"Check Delhivery One before retrying.":"Rate check failed.")}
-   finally{if(book)await refresh();setBusy(false)}
+   finally{try{if(book)await refresh()}finally{sending.current=false;setBusy(false)}}
  }
  return <form ref={form} onChange={clear} onSubmit={e=>{e.preventDefault();void run(false)}}>
  <fieldset disabled={busy}>
@@ -74,7 +85,14 @@ function Compare({order,refresh}:{order?:Row;refresh:()=>Promise<void>}){
  <label>Weight (g)<input name="weight" type="number" min="1" max="30000" required/></label>
  <label>COD due ₹ · 0 prepaid<input name="due" type="number" min="0" max="1000000" required readOnly={!!order} defaultValue={balance}/></label>
  {["length","width","height"].map(n=><label key={n}>{n} (cm)<input type="number" name={n} min="1" max="200" step="0.1" required={!!order&&!reason}/></label>)}
- <label>India Post tariff<select name="zone" onChange={e=>setManual(e.target.value==="manual")} required defaultValue="">
+ </fieldset>
+ <div className="aq-direct">
+ <button type="button" disabled={busy||!!reason} onClick={()=>void run(true)}>Book Delhivery · One click</button>
+ <span>{reason||<><strong>{order?.id} · {order?.customerName} · {balance?"COD ₹"+balance:"Prepaid"}</strong><br/>Surface · एका क्लिकवर बुकिंग होईल आणि कुरिअर शुल्क लागेल. पिकअप स्वतंत्र बुक करा.</>}</span>
+ </div>
+ <p role="status">{message}</p>
+ <fieldset disabled={busy}>
+ <label>India Post tariff · Optional<select name="zone" onChange={e=>setManual(e.target.value==="manual")} defaultValue="">
  <option value="">Select postal zone</option><option value="1">Local</option><option value="2">Within state</option><option value="3">Zone / Metro</option><option value="4">Other states</option><option value="manual">Enter actual quote</option></select></label>
  {manual&&<label>Post total incl. fees ₹<input name="actual" type="number" min="0.01" step="0.01" required/></label>}
  <button type="submit">{busy?"Please wait…":"Compare rates"}</button>
@@ -84,8 +102,8 @@ function Compare({order,refresh}:{order?:Row;refresh:()=>Promise<void>}){
  <div>Delhivery · Surface<b>{rate?money(rate):"—"}</b></div>
  {rate&&post?<div>{rate===post?"Same estimate":rate<post?"Delhivery lower by":"India Post lower by"}<b>{money(Math.abs(rate-post))}</b></div>:null}
  </div>
- <p>{message}</p>
+
  <p>Estimates only · <a href="https://www.indiapost.gov.in/mail%26Parcel/mailproducts/domesticservices/indiapostparcel" target="_blank" rel="noopener">Post tariff</a>: packed weight, assumed 18% GST. For bulky parcels or COD select Enter actual quote, including fees. India Post booking is separate.</p>
- <button type="button" disabled={busy||!!reason||!rate} onClick={()=>void run(true)}>Book Delhivery</button> {reason||(!rate?"Compare rates first.":"Pickup scheduled separately.")}
+
  </form>
 }
