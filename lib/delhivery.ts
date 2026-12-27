@@ -24,6 +24,18 @@ export async function serviceable(pin:string,cod:boolean,amount=0) {
    (!cod || !Number(p.max_amount) || amount<=Number(p.max_amount)))===true;
 }
 
+export async function surfaceRate(pin:string, grams:number, balance:number){
+ if(!/^[1-9]\d{5}$/.test(pin) || !Number.isInteger(grams) || grams<1 || grams>30000 ||
+    !Number.isSafeInteger(balance) || balance<0 || balance>1000000) throw Error("Invalid quote");
+ if(!await serviceable(pin,balance>0,balance)) return null;
+ const args=new URLSearchParams({md:"S",ss:"Delivered",o_pin:"410504",d_pin:pin,cgm:String(grams),pt:balance?"COD":"Pre-paid"});
+ if(balance)args.set("cod",String(balance));
+ const data=await api("/api/kinko/v1/invoice/charges/.json?"+args);
+ const total=Number(data?.[0]?.total_amount);
+ if(!Number.isFinite(total)||total<=0)throw Error("Rate unavailable");
+ return Math.round(total*100)/100;
+}
+
 export function shipment(o:Order,box:Parcel){
  const cod=!!o.advance_rupees;
  if(o.status!=="packed" || o.source==="direct" ||

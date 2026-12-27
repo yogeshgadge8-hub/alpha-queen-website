@@ -1,6 +1,6 @@
 import {currentAdmin} from "@/db/admin-auth";
 import {database,ensureSchema} from "@/db/mysql";
-import {shipment,manifest,serviceable} from "@/lib/delhivery";
+import {surfaceRate,shipment,manifest,serviceable} from "@/lib/delhivery";
 import type {RowDataPacket} from "mysql2/promise";
 
 const fail=(error:string,status=409)=>Response.json({error},{status});
@@ -9,6 +9,11 @@ export async function GET(req:Request){
  const pin=new URL(req.url).searchParams.get("pin")||"400001";
  if(!/^[1-9]\d{5}$/.test(pin))return fail("Enter a six-digit PIN");
  try{
+   const q=new URL(req.url).searchParams;
+   if(q.has("grams")){
+     const amount=await surfaceRate(pin,Number(q.get("grams")),Number(q.get("balance")??0));
+     return Response.json({amount},{headers:{"Cache-Control":"no-store"}});
+   }
    const available=await serviceable(pin,false);
    return Response.json({available},{headers:{"Cache-Control":"no-store"}});
  }catch{return fail("Delhivery service check failed. Check API access.",503)}

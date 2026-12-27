@@ -1,0 +1,11 @@
+.aq-book{margin:18px 0;padding:18px;border:1px solid #b7d6cd;background:#f3faf7;border-radius:14px;color:#153b35;font-size:14px;scroll-margin-top:85px}
+.aq-book .aq-top,.aq-book .aq-rates{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+.aq-book h2{margin:0;font-size:22px}.aq-book p{margin:9px 0;line-height:1.5;font-size:13px}
+.aq-book fieldset{border:none;margin:12px 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:10px;align-items:end;min-width:0}
+.aq-book label{display:grid;font-size:13px;font-weight:600;gap:5px;min-width:0}
+.aq-book input,.aq-book select{width:100%;min-width:0;max-width:100%;background:white;padding:8px;border:1px solid #b7cdc6;border-radius:6px;font-size:15px;height:43px;color:#163a36}
+.aq-book button,.aq-book-link{border:none;background:#10524a;color:white;border-radius:6px;padding:12px;font-size:14px;font-weight:700;cursor:pointer;min-height:43px}
+.aq-book button:disabled{background:#526b66;opacity:.65;cursor:not-allowed}
+.aq-rates>div{flex:1 1 140px;background:white;padding:12px;border-radius:8px}.aq-rates b{display:block;font-size:21px;margin-top:4px}
+.aq-book summary,.aq-book a{text-decoration:underline;cursor:pointer}
+.aq-book details input{max-width:140px}

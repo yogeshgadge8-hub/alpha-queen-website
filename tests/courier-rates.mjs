@@ -1,0 +1,23 @@
+import assert from "node:assert/strict";
+import {postRate} from "../lib/post-rate.ts";
+import {surfaceRate} from "../lib/delhivery.ts";
+assert.equal(postRate(800,2),107.38);
+assert.equal(postRate(500,1),33.04);
+assert.equal(postRate(501,1),56.64);
+assert.equal(postRate(800,4),134.52);
+assert.equal(postRate(5001,4),713.9);
+assert.equal(postRate(0,4),null);
+process.env.DELHIVERY_API_TOKEN="test";
+global.fetch=async(url,opts)=>{
+ assert.equal(opts.method,"GET");
+ if(url.includes("pin-codes"))return Response.json({delivery_codes:[{postal_code:{pin:400001,cod:"N",pre_paid:"Y"}}]});
+ const q=new URL(url).searchParams;
+ assert.equal(q.get("md"),"S");
+ assert.equal(q.get("o_pin"),"410504");
+ assert.equal(q.get("cgm"),"800");
+ return Response.json([{total_amount:87.8}]);
+};
+assert.equal(await surfaceRate("400001",800,0),87.8);
+assert.equal(await surfaceRate("400001",800,799),null);
+await assert.rejects(surfaceRate("400001",0,0));
+console.log("PASS rates and serviceability");
