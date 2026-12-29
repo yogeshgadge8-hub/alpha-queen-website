@@ -2,6 +2,7 @@ import { publicCatalogSnapshot } from "@/db/catalog-state";
 import { productCover } from "@/lib/product-cover";
 import { razorpayConfig } from "@/lib/razorpay";
 import { readCart } from "@/lib/whatsapp-cart";
+import { OfferTime } from "../offer-clock";
 import CheckoutClient from "./checkout-client";
 
 export const dynamic = "force-dynamic";
@@ -33,9 +34,9 @@ export default async function CheckoutPage({searchParams}:{searchParams:Promise<
     return url ? [[row.productId,url]] : [];
   }));
   const config = razorpayConfig();
-  return <CheckoutClient key={cart?.orderId ?? ids?.join(",") ?? "guest"} seed={{
+  return <OfferTime now={Date.now()}><CheckoutClient key={cart?.orderId ?? ids?.join(",") ?? "guest"} seed={{
     ids, token:typeof wa==="string"?wa:undefined, guest:!cart && (ids===null||from==="cart"),
     products:ids ? products.filter(p=>ids.includes(p.id)) : products, stock, photos,
     gateway:{enabled:Boolean(config),testMode:config?.mode==="test"}
-  }}/>;
+  }}/></OfferTime>;
 }

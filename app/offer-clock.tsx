@@ -1,17 +1,20 @@
 "use client";
 
-import {useEffect, useState} from "react";
+import {createContext, useContext, useEffect, useState, type ReactNode} from "react";
 import {newYearCode, secondsLeft} from "@/lib/new-year";
 
-export function OfferClock({compact = false, onExpire}: {compact?:boolean; onExpire?:()=>void}) {
-  const [left,setLeft] = useState<number | null>(null);
+const Remaining = createContext(0);
+
+export function OfferTime({now,children}:{now:number;children:ReactNode}) {
+  const [left,setLeft] = useState(()=>secondsLeft(now));
   useEffect(()=>{
+    if (!secondsLeft(now)) {setLeft(0);return;}
+    const offset = now-Date.now();
     function update() {
-      const remaining = secondsLeft(Date.now());
+      const remaining = secondsLeft(Date.now()+offset);
       setLeft(remaining);
       if (!remaining) {
         clearInterval(timer);
-        onExpire?.();
       }
     }
     const timer = window.setInterval(update,1000);
@@ -23,9 +26,20 @@ export function OfferClock({compact = false, onExpire}: {compact?:boolean; onExp
       window.removeEventListener("pageshow",update);
       document.removeEventListener("visibilitychange",update);
     };
-  },[onExpire]);
+  },[now]);
+  return <Remaining.Provider value={left}>{children}</Remaining.Provider>;
+}
+
+export function OfferClock({compact = false, onExpire, banner=false}: {compact?:boolean; onExpire?:()=>void; banner?:boolean}) {
+  const left = useContext(Remaining);
+  useEffect(()=>{if(!left) onExpire?.()},[left,onExpire]);
   if (!left) return null;
   const values = [Math.floor(left/86400),Math.floor(left/3600)%24,Math.floor(left/60)%60,left%60];
+  if (banner) return <a href="#value-packs" className="aq-offer-bar">
+    <b>New Year · Skincare Combos ₹1,399 →</b>
+    <span>Code {newYearCode} · Ends 10 Jan 2027</span>
+    <span role="timer" aria-label="Time remaining">{values.map((v,i)=>String(v).padStart(2,"0")+["d","h","m","s"][i]).join("  ")}</span>
+  </a>;
   return <section style={{background:"#103f39",color:"white",borderRadius:12,textAlign:"center",
     marginBlock:compact?8:14,padding:compact?"8px 3px":"14px 8px",fontSize:compact?12:15,lineHeight:1.45}}>
     <div style={{fontWeight:700,color:"#ffe4ad"}}>New Year · ₹1,399 {compact?"":"prepaid"}</div>

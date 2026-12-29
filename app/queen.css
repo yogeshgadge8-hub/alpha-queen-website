@@ -1,6 +1,13 @@
 .storefront.aq{--teal:#103d40;--copper:#99451c;color:var(--teal);background:white}
 .storefront.aq .aq-ticker,.aq .filters button.active,.aq .product-info>button,.aq .hero-cover-controls button{background:var(--teal);color:white;border-color:var(--teal)}
 .aq .kicker,.aq .product-card h3 a,.aq .product-card .price{color:var(--teal)}
+.aq .aq-offer-bar{display:none}
+@media(max-width:900px){
+  .aq .aq-offer-bar{display:flex;position:sticky;top:0;z-index:12;flex-direction:column;align-items:center;gap:2px;background:#103f39;color:#fff;text-align:center;font:12px/1.3 system-ui;padding:7px 6px;text-decoration:none}
+  .aq .aq-offer-bar b{font-size:14px;color:#ffe4ad}
+  .aq .aq-offer-bar [role=timer]{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;white-space:pre}
+  .storefront.aq:has(.aq-offer-bar) .shop-section{scroll-margin-top:84px}
+}
 html:has(.aq .header--showcase){scroll-padding-top:0}
 .storefront.aq .header.header--showcase{position:relative;background:var(--teal);box-shadow:none}
 .storefront.aq .aq-ticker{background:#082c30;color:#fff1ce}

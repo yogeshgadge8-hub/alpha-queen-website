@@ -470,6 +470,7 @@ export default function Storefront({ detail, initial }: {
         </div>
       </header>
 
+      {!selected && valuePacks.some(p => comboSaving(p.id,p.price)>0) && <OfferClock banner/>}
       {selected ? <>
         <nav className="product-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/#shop">All products</a> / <span>{selected.category}</span></nav>
         {comboSaving(selected.id, selected.price) > 0 && (
