@@ -1,5 +1,6 @@
 "use client";
 
+import { comboSaving, newYearCode } from "@/lib/new-year";
 import { productCover } from "@/lib/product-cover";
 import { guestCartKey, readGuestCart } from "@/lib/guest-cart";
 
@@ -471,6 +472,11 @@ export default function Storefront({ detail }: { detail?: { product: Product; in
 
       {selected ? <>
         <nav className="product-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/#shop">All products</a> / <span>{selected.category}</span></nav>
+        {comboSaving(selected.id, selected.price) > 0 && (
+          <p style={{background:"#e4f5ed",color:"#103f39",padding:14,textAlign:"center",borderRadius:12}}>
+            New Year offer · Use <strong>{newYearCode}</strong> at checkout to save ₹100 per combo · <strong>₹1,399</strong> prepaid
+          </p>
+        )}
         {selected.id === 13 && !catalogError && catalogState.some(item => item.productId === selected.id && item.stock > 0) && (
           <a className="aq-combo-checkout" href={`/checkout?items=${selected.id}`}>
             <span>Buy Now · ₹{selected.price.toLocaleString("en-IN")}</span>

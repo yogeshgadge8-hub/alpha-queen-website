@@ -1,4 +1,5 @@
 import { serviceable } from "@/lib/delhivery";
+import { applyNewYear } from "@/lib/new-year";
 import { checkoutQuote, codAvailable } from "@/lib/cod";
 import { recordCodCollection, advanceWorkerOrder, cancelDirectSale, completeDirectHandover, confirmOrderPayment, createOrder, deleteOrder, listOrders, storedCheckout, updateOrderStatus, validateOrder } from "@/db/orders";
 import { directPaymentPath } from "@/lib/direct-payment";
@@ -70,6 +71,7 @@ export async function POST(request: Request) {
       return Response.json({ order: await createOrder(input) }, { status: 201 });
     }
     if (!config) return Response.json({ error: "Online payments are not available yet" }, { status: 503 });
+    applyNewYear(input.items, body.offerCode);
     const cod = body.cod === true;
     if (cod) {
       if (!codAvailable(input.pincode) || body.codConsent !== true) throw Error("Check COD availability and confirm the terms");
