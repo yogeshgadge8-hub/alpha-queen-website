@@ -1,6 +1,8 @@
 "use client";
 
 import { comboSaving, newYearCode } from "@/lib/new-year";
+import { OfferClock } from "../offer-clock";
+import { useCallback } from "react";
 import { checkoutQuote, codAvailable } from "@/lib/cod";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { customerLanguageEnabled, resolveCustomerLocale, storefrontLocaleCookie, type CustomerLocale } from "@/lib/storefront-locale";
@@ -186,9 +188,14 @@ export default function CheckoutClient({seed}: {seed: CartSeed}) {
 
   const items = useMemo(() => ids.map((id) => storeProducts.find((product) => product.id === id)).filter((product): product is Product => Boolean(product)), [ids, storeProducts]);
   const [code, setCode] = useState("");
+  const [expired,setExpired] = useState(false);
+  const expire = useCallback(()=>{
+    setExpired(true);
+    setPolicyAccepted(false);
+  },[]);
   const gross = items.reduce((sum, item) => sum + item.price, 0);
   const availableSaving = items.reduce((sum, item) => sum + comboSaving(item.id, item.price), 0);
-  const offerCode = availableSaving && code.trim() === newYearCode ? newYearCode : "";
+  const offerCode = !expired && availableSaving && code.trim() === newYearCode ? newYearCode : "";
   const saving = offerCode ? availableSaving : 0;
   const subtotal = gross - saving;
   const [selectedCod,setCod] = useState(false);
@@ -301,7 +308,9 @@ export default function CheckoutClient({seed}: {seed: CartSeed}) {
         <div className="checkout-flow">
 
           {items.length > 0 && <form onInvalidCapture={event=>{if((event.target as HTMLInputElement).name)setCompact(false)}} method="post" action="/checkout/secure" className="checkout-section" onSubmit={placeOrder}><input type="hidden" name="items" value={ids.join(",")} /><input type="hidden" name="total" value={total}/>{whatsappCart && <input type="hidden" name="wa" value={whatsappCart}/>}<span className="checkout-step">01</span><div className="checkout-section-head"><small>{t("delivery", "DELIVERY ADDRESS")}</small><h2>{t("where", "Where should we deliver?")}</h2><p>{t("required", "No login or OTP needed. Enter your contact and delivery details.")}</p></div><section style={{padding:16,marginTop:12,background:"#f2eee7",lineHeight:1.5,overflowWrap:"anywhere"}}><strong>Fast Checkout</strong>{compact ? <><p>{address.customerName} · {mobile}<br/>{address.addressLine1}, {address.addressLine2}, {address.landmark} {address.city}, {address.state} – {address.pincode}<br/>{customerEmail}</p><button type="button" style={{padding:10,textDecoration:"underline"}} onClick={()=>setCompact(false)}>Change address</button></> : <><p>Fill in your details once and select Remember below for faster checkout in this browser.</p>{canPick && <button type="button" className="primary" onClick={pickAddress}>Use my contact card</button>}{hint && <p role="status">{hint}</p>}</>}</section><div className="address-grid" style={compact ? {display:"none"} : undefined}><label className="wide"><span>{t("mobileField", "Mobile number *")}</span><input required type="tel" inputMode="numeric" name="mobile" autoComplete="tel" pattern="[0-9]{10}" placeholder="10-digit mobile number" value={mobile} onChange={(event) => setMobile(normalizePhone(event.target.value))} /></label><label className="wide"><span>{t("name", "Full name *")}</span><input required name="customerName" autoComplete="name" value={address.customerName} onChange={(event) => update("customerName", event.target.value)} /></label><label className="wide"><span>{t("email", "Email for order confirmation *")}</span><input required type="email" name="customerEmail" autoComplete="email" maxLength={254} value={customerEmail} onChange={(event) => setCustomerEmail(event.target.value)} /></label><label className="wide"><span>{t("house", "Flat / house / building *")}</span><input required name="addressLine1" autoComplete="address-line1" value={address.addressLine1} onChange={(event) => update("addressLine1", event.target.value)} /></label><label className="wide"><span>{t("street", "Area / street *")}</span><input required name="addressLine2" autoComplete="address-line2" value={address.addressLine2} onChange={(event) => update("addressLine2", event.target.value)} /></label><label className="wide"><span>{t("landmark", "Landmark")}</span><input name="landmark" autoComplete="off" value={address.landmark} onChange={(event) => update("landmark", event.target.value)} /></label><label><span>{t("pin", "PIN code *")}</span><input required inputMode="numeric" minLength={6} maxLength={6} name="pincode" autoComplete="postal-code" pattern="[1-9][0-9]{5}" value={address.pincode} onChange={(event) => update("pincode", event.target.value.replace(/\D/g, ""))} /></label><label><span>{t("city", "City *")}</span><input required name="city" autoComplete="address-level2" value={address.city} onChange={(event) => update("city", event.target.value)} /></label><label><span>{t("state", "State *")}</span><input required name="state" autoComplete="address-level1" value={address.state} onChange={(event) => update("state", event.target.value)} /></label></div>{/^[1-9]\d{5}$/.test(address.pincode) && <p>Need delivery availability or an estimate before paying? <a href={`https://wa.me/919226313693?text=${encodeURIComponent("Hello Alpha Queen, can you confirm delivery availability and estimated delivery for PIN " + address.pincode + "?")}`} target="_blank" rel="noopener noreferrer">Check this PIN on WhatsApp</a>.</p>}<label className="policy-check"><input type="checkbox" checked={rememberAddress} onChange={(event) => { if (event.target.checked) setRememberAddress(true); else forgetAddress(false); }} /><span>Remember my delivery details for 30 days in this browser. Do not use on a shared device.</span></label>{rememberAddress && <button type="button" onClick={() => forgetAddress(true)}>Clear saved delivery details</button>}<p><a href="/privacy" target="_blank" rel="noreferrer">Privacy Policy</a></p>{insufficientStock && <p className="form-error">{t("stockError", "One or more products are out of stock or the requested quantity is unavailable.")}</p>}<input type="hidden" name="offerCode" value={offerCode}/>
-{availableSaving > 0 && <div style={{background:"#e4f5ed",padding:16,borderRadius:12,marginBlock:16,lineHeight:1.6}}>
+{expired && code.trim()===newYearCode && <p role="alert">New Year offer ended. Please review your updated total.</p>}
+{!expired && availableSaving > 0 && <div style={{background:"#e4f5ed",padding:16,borderRadius:12,marginBlock:16,lineHeight:1.6}}>
+  <OfferClock onExpire={expire}/>
   <label>New Year offer · ₹100 off each skincare combo
     <input placeholder="Enter 2027" inputMode="numeric" autoComplete="off" disabled={submitting}
       value={code} onChange={e=>{setCode(e.target.value);setPolicyAccepted(false)}}
