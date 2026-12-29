@@ -1,5 +1,13 @@
+import { publicCatalogSnapshot } from "@/db/catalog-state";
+import { getHomepageCover } from "@/db/homepage-cover";
 import Storefront from "./storefront";
 
-export default function Home() {
-  return <Storefront />;
+export const dynamic = "force-dynamic";
+
+export default async function Home() {
+  const [snapshot, cover] = await Promise.all([
+    publicCatalogSnapshot().catch(() => null),
+    getHomepageCover().catch(() => null),
+  ]);
+  return <Storefront initial={snapshot ? { ...snapshot, cover } : undefined} />;
 }

@@ -7,7 +7,7 @@ import { guestCartKey, readGuestCart } from "@/lib/guest-cart";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import "./queen.css";
-import { isStorefrontCategory, productDiscountPercent, productIdFromSegment, productPath, productUnitPrice, products, type Product } from "@/lib/catalog";
+import { productDiscountPercent, productIdFromSegment, productPath, productUnitPrice, type Product } from "@/lib/catalog";
 import { customerLanguageEnabled, customerLocales, resolveCustomerLocale, storefrontLanguages, storefrontLocaleCookie, type CustomerLocale } from "@/lib/storefront-locale";
 import { customerMessage } from "@/lib/customer-messages";
 import { productCareMessages } from "@/lib/product-care-messages";
@@ -168,13 +168,7 @@ function ProductVisual({ product, large = false, state }: { product: Product; la
     </div>
   </div>;
   if (image) return <div className="product-visual product-photo">{cover ?? <img loading="lazy" src={image.url} alt={image.alt || product.name} />}</div>;
-  return (
-    <div className={`product-visual photo-pending ${large ? "product-visual--large" : ""}`} style={{ "--shade": product.shade, "--accent": product.accent } as React.CSSProperties}>
-      <span className="photo-monogram">AQ</span>
-      <div className="photo-copy"><b>{product.category}</b><small>Original product photo will be added here</small></div>
-      <span className="photo-orbit photo-orbit--one" /><span className="photo-orbit photo-orbit--two" />
-    </div>
-  );
+  return null;
 }
 
 function PromiseGallery({ products, catalog }: { products: Product[]; catalog: CatalogState[] }) {
@@ -247,7 +241,10 @@ function productPageMedia(state: CatalogState): CatalogState {
     .map((media) => media.id === 71 && media.type === "video" ? { ...media, url: hairCareVideo } : media) };
 }
 
-export default function Storefront({ detail }: { detail?: { product: Product; inventory?: CatalogState; videoId?: string } }) {
+export default function Storefront({ detail, initial }: {
+  detail?: { product: Product; inventory?: CatalogState; videoId?: string };
+  initial?: { products: Product[]; catalog: CatalogState[]; cover: (number | null)[] | null };
+}) {
   const languagePreview = customerLanguageEnabled;
   const [locale, setLocale] = useState<CustomerLocale>("en");
   useEffect(() => {
@@ -292,12 +289,12 @@ export default function Storefront({ detail }: { detail?: { product: Product; in
   const [cartOpen, setCartOpen] = useState(false);
   const [wishlistOpen, setWishlistOpen] = useState(false);
   const [toast, setToast] = useState("");
-  const [catalogState, setCatalogState] = useState<CatalogState[]>(() => detail?.inventory ? [productPageMedia(detail.inventory)] : []);
-  const [catalogLoading, setCatalogLoading] = useState(true);
-  const [catalogError, setCatalogError] = useState("");
-  const [cover, setCover] = useState<(number | null)[] | null>(null);
+  const [catalogState, setCatalogState] = useState<CatalogState[]>(() => detail?.inventory ? [productPageMedia(detail.inventory)] : initial?.catalog ?? []);
+  const [catalogLoading, setCatalogLoading] = useState(!initial);
+  const [catalogError, setCatalogError] = useState(!initial && !detail ? "Could not load products. Please refresh or retry." : "");
+  const [cover, setCover] = useState<(number | null)[] | null>(initial?.cover ?? null);
   const openedSharedProduct = useRef(false);
-  const [storeProducts, setStoreProducts] = useState<Product[]>(() => detail ? [detail.product] : products.filter((product) => isStorefrontCategory(product.category)));
+  const [storeProducts, setStoreProducts] = useState<Product[]>(() => detail ? [detail.product] : initial?.products ?? []);
   const selected = detail?.product;
   const openProduct = (product: Product) => {
     const path = productPath(product);
@@ -337,11 +334,12 @@ export default function Storefront({ detail }: { detail?: { product: Product; in
       if (params.has("category")) setCategory(params.get("category") ?? "All");
     }
     const refresh = () => { if (document.visibilityState === "visible") void loadCatalog(); };
-    void loadCatalog();
+    // Only deep links, detail pages and failed server loads need an immediate fetch.
+    if (!initial || new URLSearchParams(window.location.search).has("product")) void loadCatalog();
     const timer = window.setInterval(refresh, 30_000);
     document.addEventListener("visibilitychange", refresh);
     return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
-  }, [detail, loadCatalog]);
+  }, [detail, initial, loadCatalog]);
 
   const searchResults = useMemo(() => {
     const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
